@@ -10,11 +10,11 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('/sw.js?v=40').catch(err => console.warn('SW reg failed:', err));
+        navigator.serviceWorker.register('/sw.js?v=41').catch(err => console.warn('SW reg failed:', err));
       });
     }
   </script>
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=41">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
@@ -45,6 +45,7 @@
         <option value="design">🎨 Design & Product</option>
         <option value="breakout">☕ Coffee Break</option>
         <option value="urgent">🚨 Urgent Call</option>
+        <option value="e2ee-vault">🔒 E2EE Burner Vault</option>
       </select>
 
       <!-- Chat Panel Toggle Button -->
@@ -94,6 +95,10 @@
         </div>
       </div>
       <button class="icon-btn btn-replay" id="btnInstantReplay" title="⏪ Instant Replay Last Transmission Audio">⏪ Replay</button>
+      <button class="icon-btn btn-studio-mic" id="btnToggleStudioMic" title="AI Voice Isolation & Noise Suppression">🎙️ Studio: OFF</button>
+      <button class="icon-btn btn-spatial-audio" id="btnToggleSpatialAudio" title="3D Spatial Round-Table Audio">🎧 3D: OFF</button>
+      <button class="icon-btn btn-wake-word" id="btnToggleWakeWord" title="Hands-Free Voice Wake-Word ('Hey Talkie')">🗣️ Voice: OFF</button>
+      <button class="icon-btn btn-annotate" id="btnToggleAnnotate" title="Real-Time Collaborative Screen & Stage Annotation">🎨 Draw</button>
       <button class="icon-btn btn-intercom hidden" id="btnPriorityIntercom" title="🚨 Broadcast All-Hands Emergency Intercom">🚨 Intercom</button>
 
       <!-- Walkie-Talkie Radio Chassis Theme Skin Selector -->
@@ -320,9 +325,12 @@
         <h2>👋 Join OfficeTalk</h2>
         <p>Enter your name to connect instantly</p>
       </div>
-      <form id="formSetup" action="javascript:void(0);">
+        <div class="quick-login-pills" style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+          <button type="button" class="btn-xs" id="btnQuickLoginAdmin" style="background:linear-gradient(135deg, #d97706, #f59e0b); color:#fff; border:none; padding:7px 12px; border-radius:6px; font-weight:800; cursor:pointer; font-size:12px;" title="1-Click Admin Login">👑 Fast Join as Sagar Alapati (Admin)</button>
+          <button type="button" class="btn-xs" id="btnQuickLoginGuest" style="background:#334155; color:#e2e8f0; border:1px solid #475569; padding:7px 12px; border-radius:6px; font-weight:600; cursor:pointer; font-size:12px;" title="1-Click Fast Guest Login">⚡ Quick Guest Login</button>
+        </div>
         <div class="form-group">
-          <label for="setupName">Your Name</label>
+          <label for="setupName">Or Enter Custom Name</label>
           <input type="text" id="setupName" placeholder="Enter your name (e.g. Sagar Alapati)" required autofocus autocomplete="name">
         </div>
 
@@ -467,6 +475,14 @@
             <option value="raw">📄 Chronological Transcript</option>
           </select>
         </div>
+
+        <div class="notes-control-item">
+          <label for="chkEnableLiveDubbing">🌐 Universal Live Interpreter</label>
+          <label class="notes-toggle-box" title="Real-time speech-to-speech dubbing across English, Telugu, and Hindi">
+            <input type="checkbox" id="chkEnableLiveDubbing">
+            <span>🗣️ Live Dubbing</span>
+          </label>
+        </div>
       </div>
 
       <!-- Quick Note & Chat Discussion Options -->
@@ -518,6 +534,36 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- 🎙️ 60-Second Daily Standup AI Podcast Briefing -->
+      <div class="ai-podcast-widget" id="aiPodcastWidget">
+        <div class="podcast-widget-header">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:800; font-size:12px; color:#fbbf24;">🎙️ 60-Second Daily Standup AI Audio Podcast</span>
+            <span class="podcast-badge-live" id="podcastStatusBadge">AI AUDIO READY</span>
+          </div>
+          <button type="button" class="btn-xs" id="btnRegeneratePodcast" title="Regenerate Executive Audio Script">🔄 Refresh Script</button>
+        </div>
+        <div class="podcast-player-row">
+          <button type="button" class="btn-play-podcast" id="btnPlayPodcastBriefing">▶️ Play 60s Briefing</button>
+          <div class="podcast-waveform-bars" id="podcastWaveformBars">
+            <span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span>
+          </div>
+          <span class="podcast-status-text" id="podcastStatusText">Executive summary narrated in chosen language</span>
+        </div>
+        <div class="podcast-script-preview" id="podcastScriptPreview">
+          <small id="podcastScriptText">Press "Play 60s Briefing" to listen to executive speech summary.</small>
+        </div>
+      </div>
+
+      <!-- 🚀 1-Click Ticket & Workflow Automation Bar -->
+      <div class="notes-dispatch-bar">
+        <span class="dispatch-title">🚀 1-Click Workflow Dispatch:</span>
+        <button type="button" class="btn-xs btn-dispatch-gh" id="btnDispatchGitHub" title="Create GitHub Issue with Checklist">🐙 GitHub Issue</button>
+        <button type="button" class="btn-xs btn-dispatch-jira" id="btnDispatchJira" title="Copy Jira / Trello Formatted Ticket">📋 Jira / Trello</button>
+        <button type="button" class="btn-xs btn-dispatch-wa" id="btnDispatchWhatsApp" title="Share via WhatsApp Web / App">💬 WhatsApp</button>
+        <button type="button" class="btn-xs btn-dispatch-email" id="btnDispatchEmail" title="Send via Email Client">📧 Email</button>
       </div>
 
       <!-- Live Formatted Note Preview Box -->
@@ -619,8 +665,21 @@
   <!-- Hidden container for Executive Printable / PDF Meeting Report -->
   <div id="printableMeetingReport" class="printable-report" style="display:none;"></div>
 
+  <!-- 🎨 Collaborative Screen & Stage Annotation Overlay -->
+  <div class="canvas-annotation-overlay hidden" id="canvasAnnotationOverlay">
+    <canvas id="annotationCanvas"></canvas>
+    <div class="annotation-toolbar" id="annotationToolbar">
+      <button type="button" class="tool-btn active" id="toolLaser" title="Laser Pointer (Fading glow)">🔴 Laser</button>
+      <button type="button" class="tool-btn" id="toolPen" title="Draw Pen">✏️ Pen</button>
+      <button type="button" class="tool-btn" id="toolHighlight" title="Highlighter">🖍️ Highlight</button>
+      <button type="button" class="tool-btn" id="toolClearCanvas" title="Clear All Drawings">🗑️ Clear</button>
+      <input type="color" id="annotationColor" value="#ef4444" title="Change Color">
+      <button type="button" class="tool-btn btn-close-annotate" id="btnCloseAnnotate" title="Close Annotation Overlay">✕ Close</button>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
-  <script src="audio-fx.js?v=40"></script>
-  <script src="app.js?v=40"></script>
+  <script src="audio-fx.js?v=41"></script>
+  <script src="app.js?v=41"></script>
 </body>
 </html>

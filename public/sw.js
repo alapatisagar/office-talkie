@@ -1,11 +1,11 @@
-// OfficeTalk Service Worker v40 - High-Performance PWA Caching
-const CACHE_NAME = 'officetalk-v40';
+// OfficeTalk Service Worker v41 - High-Performance PWA Caching
+const CACHE_NAME = 'officetalk-v41';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/style.css?v=40',
-  '/app.js?v=40',
-  '/audio-fx.js?v=40',
+  '/style.css?v=41',
+  '/app.js?v=41',
+  '/audio-fx.js?v=41',
   '/manifest.json'
 ];
 

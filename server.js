@@ -299,6 +299,102 @@ app.post('/api/ai-summarize', async (req, res) => {
   }
 });
 
+// 🎙️ 60-Second "Daily Standup AI Audio Podcast" Script Generator
+app.post('/api/generate-podcast-briefing', async (req, res) => {
+  try {
+    const { items, decisions, actionItems, targetLang = 'en', vibe } = req.body;
+    const tl = targetLang.startsWith('te') ? 'te' : (targetLang.startsWith('hi') ? 'hi' : 'en');
+
+    const topDecisions = (decisions && decisions.length > 0)
+      ? decisions.slice(0, 3)
+      : ['Operational synchronization confirmed for ongoing sprint milestones.'];
+
+    const topTasks = (actionItems && actionItems.length > 0)
+      ? actionItems.slice(0, 3).map(a => `${a.assignee || 'Team'}: ${a.task}`)
+      : ['Review conference minutes and align milestone deliverables.'];
+
+    let script = '';
+    if (tl === 'te') {
+      script = `నమస్కారం టీమ్! ఇది మీ 60 సెకన్ల ఆఫీస్‌టాక్ ఎగ్జిక్యూటివ్ ఆడియో పాడ్‌కాస్ట్ బ్రీఫింగ్. ` +
+        `నేటి సమావేశంలో తీసుకున్న ప్రధాన నిర్ణయాలు: ${topDecisions.join('. ')}. ` +
+        `అమలు చేయవలసిన ముఖ్య పనులు: ${topTasks.join(', ')}. ` +
+        `సమావేశ వాతావరణం: ${vibe || 'ఫలప్రదం'}. బృంద సమన్వయం కొనసాగుతోంది. ` +
+        `ఇది నేటి శీఘ్ర సమావేశ సమాచారం. శుభ దినం!`;
+    } else if (tl === 'hi') {
+      script = `नमस्ते टीम! यह आपका 60 सेकंड का ऑफिसटॉक कार्यकारी पॉडकास्ट ब्रीफिंग है। ` +
+        `आज की बैठक में लिए गए मुख्य निर्णय: ${topDecisions.join('. ')}। ` +
+        `आगामी कार्य सूची: ${topTasks.join(', ')}। ` +
+        `बैठक का माहौल: ${vibe || 'सकारात्मक'}। ` +
+        `टीम की प्रगति सही दिशा में है। यह थी आपकी दैनिक बैठक समीक्षा। आपका दिन शुभ हो!`;
+    } else {
+      script = `Good day team! Welcome to your 60-second OfficeTalk Executive Podcast Briefing. ` +
+        `Key decisions confirmed today: ${topDecisions.join('. ')}. ` +
+        `Action items in progress: ${topTasks.join('; ')}. ` +
+        `Session sentiment was ${vibe || 'productive and aligned'}. ` +
+        `Keep up the great momentum. That concludes your 60-second audio recap!`;
+    }
+
+    return res.json({
+      podcastScript: script,
+      targetLang: tl,
+      durationEstimateSeconds: 58
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Podcast generation failed', details: err.message });
+  }
+});
+
+// 🚀 1-Click Ticket & Task Automation Dispatcher (GitHub, Jira, WhatsApp, Email)
+app.post('/api/dispatch-minutes', (req, res) => {
+  try {
+    const { title, text, decisions, actionItems, attendees, dateStr, timeStr } = req.body;
+
+    const now = new Date();
+    const effectiveDateStr = dateStr || now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const effectiveTimeStr = timeStr || now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const effectiveAttendees = attendees || 'OfficeTalk Team';
+
+    const decList = (decisions || []).map(d => `- ${d}`).join('\n') || '- Standard conference alignment confirmed.';
+    const actList = (actionItems || []).map(a => `- [ ] **${a.assignee || 'Unassigned'}**: ${a.task}`).join('\n') || '- [ ] Review notes.';
+    const jiraActList = (actionItems || []).map(a => `* [ ] *${a.assignee || 'Unassigned'}*: ${a.task}`).join('\n') || '* [ ] Review notes.';
+
+    // GitHub Issue Markdown format
+    const githubBody = `## 🎙️ OfficeTalk Meeting Minutes\n\n` +
+      `**Date & Time:** ${effectiveDateStr} at ${effectiveTimeStr}\n` +
+      `**Attendees:** ${effectiveAttendees}\n\n` +
+      `### ⭐ Key Decisions\n${decList}\n\n` +
+      `### ✅ Action Items Checklist\n${actList}\n\n` +
+      `---\n*Generated automatically by OfficeTalk Enterprise Suite*`;
+
+    // Jira markup format
+    const jiraBody = `h2. 🎙️ OfficeTalk Meeting Minutes\n\n` +
+      `*Date:* ${effectiveDateStr} at ${effectiveTimeStr}\n` +
+      `*Attendees:* ${effectiveAttendees}\n\n` +
+      `h3. ⭐ Key Decisions\n${decisions?.map(d => `* ${d}`).join('\n') || '* Standard alignment'}\n\n` +
+      `h3. ✅ Action Items\n${jiraActList}`;
+
+    // WhatsApp Mobile formatted string
+    const whatsappText = `*🎙️ OfficeTalk Meeting Summary*\n` +
+      `📅 *Date:* ${effectiveDateStr} at ${effectiveTimeStr}\n` +
+      `👥 *Attendees:* ${effectiveAttendees}\n\n` +
+      `*⭐ Decisions Made:*\n${(decisions || []).map(d => `• ${d}`).join('\n') || '• Alignment confirmed'}\n\n` +
+      `*✅ Action Items:*\n${(actionItems || []).map(a => `• ${a.assignee || 'Team'}: ${a.task}`).join('\n') || '• Review notes'}\n\n` +
+      `_OfficeTalk Conference Engine_`;
+
+    return res.json({
+      githubBody,
+      githubUrl: `https://github.com/new?body=${encodeURIComponent(githubBody)}`,
+      jiraBody,
+      whatsappText,
+      whatsappShareUrl: `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappText)}`,
+      emailSubject: `OfficeTalk Meeting Notes - ${effectiveDateStr}`,
+      emailBody: `OfficeTalk Meeting Record:\n\nDate: ${effectiveDateStr} at ${effectiveTimeStr}\nAttendees: ${effectiveAttendees}\n\nDecisions:\n${decList}\n\nAction Items:\n${actList}`
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Dispatch formatting failed', details: err.message });
+  }
+});
+
 // High-performance static file serving with browser caching
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
@@ -329,7 +425,10 @@ if (USE_HTTPS) {
 
 const io = new Server(server, {
   cors: { origin: "*", methods: ["GET", "POST"] },
-  maxHttpBufferSize: 1e7
+  maxHttpBufferSize: 1e7,
+  pingTimeout: 60000,
+  pingInterval: 25000,
+  transports: ['websocket', 'polling']
 });
 
 // Global room lock state & pinned announcement
@@ -489,6 +588,46 @@ io.on('connection', (socket) => {
     } else if (typeof targetSocketIds === 'string') {
       io.to(targetSocketIds).emit('voice-pcm', payload);
     }
+  });
+
+  // 🤫 1-on-1 Sideband Whisper Line Events
+  socket.on('sideband-whisper-start', ({ targetWhisperId }) => {
+    const sender = users.get(socket.id);
+    if (!sender || !targetWhisperId) return;
+    io.to(targetWhisperId).emit('sideband-whisper-active', {
+      fromSocketId: socket.id,
+      senderName: sender.name,
+      active: true
+    });
+  });
+
+  socket.on('sideband-whisper-stop', ({ targetWhisperId }) => {
+    const sender = users.get(socket.id);
+    if (!sender || !targetWhisperId) return;
+    io.to(targetWhisperId).emit('sideband-whisper-active', {
+      fromSocketId: socket.id,
+      senderName: sender.name,
+      active: false
+    });
+  });
+
+  // 🎨 Real-Time Collaborative Screen & Stage Annotation Overlay
+  socket.on('canvas-draw-stroke', (strokeData) => {
+    socket.broadcast.emit('canvas-draw-stroke', {
+      ...strokeData,
+      fromSocketId: socket.id
+    });
+  });
+
+  socket.on('canvas-laser-pointer', (pointerData) => {
+    socket.broadcast.emit('canvas-laser-pointer', {
+      ...pointerData,
+      fromSocketId: socket.id
+    });
+  });
+
+  socket.on('canvas-clear', () => {
+    socket.broadcast.emit('canvas-clear', { fromSocketId: socket.id });
   });
 
   // Admin Priority Emergency Intercom Broadcasts (All-Hands override)

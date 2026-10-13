@@ -364,6 +364,106 @@ class AudioFX {
     osc.start(now);
     osc.stop(now + 0.04);
   }
+
+  // "Hey Talkie" Voice Wake-Word Recognition Chime
+  playWakeWordChime() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, now); // D5
+    osc.frequency.setValueAtTime(880, now + 0.07); // A5
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  // Screen / Stage Annotation Pointer Pop
+  playAnnotationPop() {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1200, now);
+    osc.frequency.exponentialRampToValueAtTime(400, now + 0.04);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  // 🎙️ Studio Voice DSP Filter Graph (Noise Isolation & Vocal Clarity)
+  createStudioDspChain(audioCtx, inputNode) {
+    if (!audioCtx || !inputNode) return inputNode;
+
+    try {
+      // 1. Highpass filter to eliminate desk rumble, AC hum, and low frequency vibrations (<85 Hz)
+      const highpass = audioCtx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 85;
+      highpass.Q.value = 0.7;
+
+      // 2. Lowpass filter to cut out high-frequency hiss and coil whine (>7500 Hz)
+      const lowpass = audioCtx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 7500;
+      lowpass.Q.value = 0.7;
+
+      // 3. Peaking EQ to boost human voice presence & intelligibility (+3 dB around 2.8 kHz)
+      const presenceEq = audioCtx.createBiquadFilter();
+      presenceEq.type = 'peaking';
+      presenceEq.frequency.value = 2800;
+      presenceEq.gain.value = 3.2;
+      presenceEq.Q.value = 1.0;
+
+      // 4. Dynamics Compressor as an acoustic noise gate & speech leveler
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-38, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(10, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(8, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.12, audioCtx.currentTime);
+
+      // Connect DSP pipeline
+      inputNode.connect(highpass);
+      highpass.connect(lowpass);
+      lowpass.connect(presenceEq);
+      presenceEq.connect(compressor);
+
+      return compressor;
+    } catch (e) {
+      console.warn('Studio DSP creation fallback:', e);
+      return inputNode;
+    }
+  }
+
+  // 🎧 3D Spatial Audio Stereo Panner Node Factory
+  createSpatialPanner(audioCtx, panValue = 0) {
+    if (!audioCtx) return null;
+    try {
+      if (audioCtx.createStereoPanner) {
+        const panner = audioCtx.createStereoPanner();
+        panner.pan.value = Math.max(-0.85, Math.min(0.85, panValue));
+        return panner;
+      }
+    } catch (e) {
+      console.warn('Stereo panner unavailable:', e);
+    }
+    return null;
+  }
 }
 
 window.soundFX = new AudioFX();

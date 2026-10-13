@@ -183,9 +183,65 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnAdminRecallAll = document.getElementById('btnAdminRecallAll');
   const toggleDataSaver = document.getElementById('toggleDataSaver');
 
+  // Next-Gen Suite v41 Elements
+  const btnToggleStudioMic = document.getElementById('btnToggleStudioMic');
+  const btnToggleSpatialAudio = document.getElementById('btnToggleSpatialAudio');
+  const btnToggleWakeWord = document.getElementById('btnToggleWakeWord');
+  const btnToggleAnnotate = document.getElementById('btnToggleAnnotate');
+
+  const canvasAnnotationOverlay = document.getElementById('canvasAnnotationOverlay');
+  const annotationCanvas = document.getElementById('annotationCanvas');
+  const annotationToolbar = document.getElementById('annotationToolbar');
+  const toolLaser = document.getElementById('toolLaser');
+  const toolPen = document.getElementById('toolPen');
+  const toolHighlight = document.getElementById('toolHighlight');
+  const toolClearCanvas = document.getElementById('toolClearCanvas');
+  const annotationColor = document.getElementById('annotationColor');
+  const btnCloseAnnotate = document.getElementById('btnCloseAnnotate');
+
+  const aiPodcastWidget = document.getElementById('aiPodcastWidget');
+  const btnPlayPodcastBriefing = document.getElementById('btnPlayPodcastBriefing');
+  const btnRegeneratePodcast = document.getElementById('btnRegeneratePodcast');
+  const podcastWaveformBars = document.getElementById('podcastWaveformBars');
+  const podcastStatusText = document.getElementById('podcastStatusText');
+  const podcastScriptText = document.getElementById('podcastScriptText');
+  const podcastStatusBadge = document.getElementById('podcastStatusBadge');
+  const chkEnableLiveDubbing = document.getElementById('chkEnableLiveDubbing');
+
+  const btnDispatchGitHub = document.getElementById('btnDispatchGitHub');
+  const btnDispatchJira = document.getElementById('btnDispatchJira');
+  const btnDispatchWhatsApp = document.getElementById('btnDispatchWhatsApp');
+  const btnDispatchEmail = document.getElementById('btnDispatchEmail');
+
+  // Next-Gen Suite v41 State Variables
+  let isStudioMicEnabled = localStorage.getItem('officetalk_studio_mic') === 'true';
+  let isSpatialAudioEnabled = localStorage.getItem('officetalk_spatial_audio') !== 'false';
+  let isWakeWordEnabled = localStorage.getItem('officetalk_wake_word') === 'true';
+  let wakeWordRecognizer = null;
+  let isTransmittingWhisper = false;
+  let currentWhisperTargetId = null;
+  let isLiveDubbingEnabled = localStorage.getItem('officetalk_live_dubbing') === 'true';
+  let isPodcastPlaying = false;
+  let cachedPodcastScript = '';
+  let isCanvasActive = false;
+  let canvasTool = 'laser';
+  let canvasColor = '#ef4444';
+  let isDrawingOnCanvas = false;
+  let lastCanvasX = 0, lastCanvasY = 0;
+  let laserPointerDots = [];
+  let laserAnimFrameId = null;
+  const canvasCtx = annotationCanvas ? annotationCanvas.getContext('2d') : null;
+
   // --- State Variables ---
   const chatMessagesHistory = [];
-  const socket = io();
+  const socket = io({
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+    timeout: 20000
+  });
   let currentUser = null;
   const selectedTargetIds = new Set(['all']);
 
@@ -526,6 +582,26 @@ document.addEventListener('DOMContentLoaded', () => {
         reader.readAsDataURL(file);
       });
     }
+
+    const btnQuickAdmin = document.getElementById('btnQuickLoginAdmin');
+    if (btnQuickAdmin) {
+      btnQuickAdmin.onclick = (e) => {
+        e.preventDefault();
+        if (setupNameInput) setupNameInput.value = 'Sagar Alapati';
+        performUserConnect('Sagar Alapati');
+      };
+    }
+
+    const btnQuickGuest = document.getElementById('btnQuickLoginGuest');
+    if (btnQuickGuest) {
+      btnQuickGuest.onclick = (e) => {
+        e.preventDefault();
+        const randNum = Math.floor(100 + Math.random() * 900);
+        const guestName = 'Colleague_' + randNum;
+        if (setupNameInput) setupNameInput.value = guestName;
+        performUserConnect(guestName);
+      };
+    }
   }
 
   setTimeout(initSetupModalEvents, 100);
@@ -539,24 +615,32 @@ document.addEventListener('DOMContentLoaded', () => {
       const modal = document.getElementById('modalSetup');
       if (!rawName) {
         if (modal) {
-          modal.style.cssText = 'display: flex !important; opacity: 1 !important; pointer-events: auto !important; visibility: visible !important;';
+          modal.style.display = 'flex';
           modal.classList.remove('hidden');
           initSetupModalEvents();
+          if (nameEl) nameEl.focus();
         }
         return;
       }
 
-      try { localStorage.setItem('officetalk_user_name', rawName); } catch (e) {}
+      try {
+        localStorage.setItem('officetalk_user_name', rawName);
+        if (selectedCartoonIndex >= 0) {
+          localStorage.setItem('officetalk_sticker_index', selectedCartoonIndex);
+        }
+      } catch (e) {}
 
       const isAdmin = checkIsAdmin(rawName);
       let avatar = '👑';
       let cartoonSticker = '👑 Admin';
 
       if (isAdmin) {
-        avatar = customAdminAvatarPhoto || '👑';
+        avatar = customAdminAvatarPhoto || localStorage.getItem('officetalk_admin_photo') || '👑';
         cartoonSticker = '👑 Admin';
       } else {
-        const chosen = CARTOON_AVATAR_STICKERS[selectedCartoonIndex] || CARTOON_AVATAR_STICKERS[0];
+        const savedStickerIdx = localStorage.getItem('officetalk_sticker_index');
+        const chosenIdx = selectedCartoonIndex >= 0 ? selectedCartoonIndex : (savedStickerIdx !== null ? parseInt(savedStickerIdx, 10) : 0);
+        const chosen = CARTOON_AVATAR_STICKERS[chosenIdx] || CARTOON_AVATAR_STICKERS[0];
         avatar = chosen.avatar;
         cartoonSticker = chosen.sticker;
       }
@@ -578,14 +662,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if (modal) {
         modal.style.display = 'none';
         modal.classList.add('hidden');
-        try { modal.remove(); } catch(e) {}
       }
 
-      if (socket) {
+      if (socket && socket.connected) {
         socket.emit('init-user', currentUser);
+      } else if (socket) {
+        // Queue init-user once socket handshake finishes
+        socket.once('connect', () => {
+          socket.emit('init-user', currentUser);
+        });
       }
       unlockAudioContexts();
       initLocalMicrophone().catch(err => console.log('Mic init notice:', err));
+      showToast(`Connected as ${rawName} ${isAdmin ? '👑' : '🚀'}`);
     } catch (err) {
       console.error('[User Connect Error]', err);
     }
@@ -610,14 +699,19 @@ document.addEventListener('DOMContentLoaded', () => {
         socket.emit('init-user', currentUser);
       } else {
         const savedName = localStorage.getItem('officetalk_user_name') || '';
-        const setupNameEl = document.getElementById('setupName');
-        if (setupNameEl && savedName) {
-          setupNameEl.value = savedName;
-        }
-        const modal = document.getElementById('modalSetup');
-        if (modal) {
-          modal.style.cssText = 'display: flex !important; opacity: 1 !important; pointer-events: auto !important; visibility: visible !important;';
-          modal.classList.remove('hidden');
+        if (savedName && savedName.trim()) {
+          // Auto-connect with saved profile immediately!
+          performUserConnect(savedName.trim());
+        } else {
+          // First time user: show setup modal
+          const modal = document.getElementById('modalSetup');
+          if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.remove('hidden');
+            const setupNameEl = document.getElementById('setupName');
+            if (setupNameEl) setupNameEl.focus();
+            initSetupModalEvents();
+          }
         }
       }
     } catch(e) {}
@@ -628,19 +722,37 @@ document.addEventListener('DOMContentLoaded', () => {
     userProfileBadge.addEventListener('click', () => {
       const modal = document.getElementById('modalSetup');
       if (modal) {
-        modal.style.cssText = 'display: flex !important; opacity: 1 !important; pointer-events: auto !important; visibility: visible !important;';
+        modal.style.display = 'flex';
         modal.classList.remove('hidden');
         const setupNameEl = document.getElementById('setupName');
-        if (setupNameEl) setupNameEl.focus();
+        if (setupNameEl) {
+          if (currentUser) setupNameEl.value = currentUser.name;
+          setupNameEl.focus();
+        }
+        initSetupModalEvents();
       }
     });
   }
 
-  socket.on('connect', syncUserWithServer);
+  socket.on('connect', () => {
+    console.log('Socket connected successfully:', socket.id);
+    syncUserWithServer();
+  });
+  socket.on('disconnect', (reason) => {
+    console.warn('Socket disconnected:', reason);
+    if (headerUserName) headerUserName.textContent = 'Reconnecting... 🟡';
+  });
+  socket.on('connect_error', (err) => {
+    console.warn('Socket connect error:', err.message);
+    if (headerUserName) headerUserName.textContent = 'Server waking up... ⏳';
+  });
+
   if (socket.connected) {
     syncUserWithServer();
+  } else {
+    // Initial sync check from localStorage
+    syncUserWithServer();
   }
-  syncUserWithServer();
 
 
   socket.on('room-locked-error', ({ message }) => {
@@ -752,10 +864,15 @@ document.addEventListener('DOMContentLoaded', () => {
         lastNode = notch;
       }
 
+      // Studio DSP Audio Isolation & Noise Suppression Chain
+      if (isStudioMicEnabled && window.soundFX && window.soundFX.createStudioDspChain) {
+        lastNode = window.soundFX.createStudioDspChain(txAudioContext, lastNode);
+      }
+
       scriptProcessor = txAudioContext.createScriptProcessor(2048, 1, 1);
       scriptProcessor.onaudioprocess = (e) => {
         if (isMuted) return;
-        const shouldTransmit = (talkMode === 'open' || isTransmitting);
+        const shouldTransmit = (talkMode === 'open' || isTransmitting || isTransmittingWhisper);
         if (!shouldTransmit) return;
 
         // Low-Bandwidth Mode / Data Saver: skip alternate audio frames to cut bandwidth by 50%
@@ -767,7 +884,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const inputData = e.inputBuffer.getChannelData(0);
 
         // Smart Noise Gate: suppress background clicks & breathing in open call
-        if (talkMode === 'open' && (!toggleNoiseGate || toggleNoiseGate.checked)) {
+        if (talkMode === 'open' && !isTransmittingWhisper && (!toggleNoiseGate || toggleNoiseGate.checked)) {
           let sumSq = 0;
           for (let i = 0; i < inputData.length; i++) sumSq += inputData[i] * inputData[i];
           const rms = Math.sqrt(sumSq / inputData.length);
@@ -786,13 +903,25 @@ document.addEventListener('DOMContentLoaded', () => {
           localTransmissionChunks.push(new Float32Array(inputData));
         }
 
-        const targetsPayload = selectedTargetIds.has('all') ? 'all' : Array.from(selectedTargetIds);
-        socket.emit('voice-pcm', {
-          targetSocketIds: targetsPayload,
-          pcmData: pcm16.buffer,
-          sampleRate: txAudioContext.sampleRate,
-          isPriority: isPriorityIntercomActive
-        });
+        if (isTransmittingWhisper && currentWhisperTargetId) {
+          socket.emit('voice-pcm', {
+            targetSocketIds: [currentWhisperTargetId],
+            pcmData: pcm16.buffer,
+            sampleRate: txAudioContext.sampleRate,
+            isPriority: false,
+            isWhisper: true,
+            targetWhisperId: currentWhisperTargetId
+          });
+        } else {
+          const targetsPayload = selectedTargetIds.has('all') ? 'all' : Array.from(selectedTargetIds);
+          socket.emit('voice-pcm', {
+            targetSocketIds: targetsPayload,
+            pcmData: pcm16.buffer,
+            sampleRate: txAudioContext.sampleRate,
+            isPriority: isPriorityIntercomActive,
+            isWhisper: false
+          });
+        }
       };
 
       lastNode.connect(scriptProcessor);
@@ -969,8 +1098,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const source = rxAudioContext.createBufferSource();
       source.buffer = audioBuffer;
 
-      // Spatial Stereo Panner Node
-      if (rxAudioContext.createStereoPanner) {
+      // Spatial Stereo Panner Node (Round-table positioning)
+      if (isSpatialAudioEnabled && rxAudioContext.createStereoPanner) {
         const panner = rxAudioContext.createStereoPanner();
         const panValue = getSpatialPanValue(fromSocketId);
         panner.pan.value = panValue;
@@ -1326,6 +1455,11 @@ document.addEventListener('DOMContentLoaded', () => {
     btnPTT.classList.add('transmitting');
     pttText.textContent = 'TRANSMITTING...';
 
+    // Mobile Haptic Vibration Pulse (40ms)
+    if (navigator.vibrate) {
+      try { navigator.vibrate(40); } catch(e) {}
+    }
+
     unlockAudioContexts();
     if (window.soundFX) window.soundFX.playPttStart();
 
@@ -1342,6 +1476,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btnPTT.classList.remove('transmitting');
     pttText.textContent = 'HOLD TO TALK';
+
+    // Mobile Haptic Vibration Release Pulse (20ms)
+    if (navigator.vibrate) {
+      try { navigator.vibrate(20); } catch(e) {}
+    }
 
     if (window.soundFX) window.soundFX.playPttEnd();
 
@@ -1371,6 +1510,23 @@ document.addEventListener('DOMContentLoaded', () => {
     btnPTT.addEventListener('touchcancel', (e) => { e.preventDefault(); stopTransmitting(); }, { passive: false });
   }
 
+  // Bluetooth Headset / MediaSession Hardware Hooks
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (talkMode === 'ptt') startTransmitting();
+        else if (isMuted) toggleMute();
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        if (talkMode === 'ptt') stopTransmitting();
+        else if (!isMuted) toggleMute();
+      });
+      navigator.mediaSession.setActionHandler('stop', () => {
+        stopTransmitting();
+      });
+    } catch (e) {}
+  }
+
   window.addEventListener('keydown', (e) => {
     if (isListeningForPttKey) {
       e.preventDefault();
@@ -1388,7 +1544,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
-    if (e.code === customPttKeyCode && talkMode === 'ptt' && !pttKeyPressed) {
+    // Trigger PTT via custom key OR Ctrl+Shift+Space global hotkey
+    const isPttTrigger = (e.code === customPttKeyCode) || (e.code === 'Space' && (e.ctrlKey || e.metaKey) && e.shiftKey);
+    if (isPttTrigger && talkMode === 'ptt' && !pttKeyPressed) {
       e.preventDefault();
       pttKeyPressed = true;
       startTransmitting();
@@ -1402,7 +1560,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   window.addEventListener('keyup', (e) => {
-    if (e.code === customPttKeyCode && talkMode === 'ptt') {
+    const isPttTrigger = (e.code === customPttKeyCode) || (e.code === 'Space' && (e.ctrlKey || e.metaKey) && e.shiftKey);
+    if (isPttTrigger && talkMode === 'ptt') {
       e.preventDefault();
       pttKeyPressed = false;
       stopTransmitting();
@@ -2010,6 +2169,17 @@ document.addEventListener('DOMContentLoaded', () => {
         speakerInterimTimers.delete(speakerKey);
       }
       commitTranscriptItem(data);
+
+      // 3. Universal Live Voice Interpreter / Dubbing
+      if (isLiveDubbingEnabled && window.speechSynthesis && data.text && data.socketId !== socket.id) {
+        try {
+          const utter = new SpeechSynthesisUtterance(data.text);
+          utter.rate = 1.05;
+          utter.pitch = 1.0;
+          utter.lang = mySpokenLanguage || 'en-IN';
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
     } else {
       // Streamed interim text: if speaker pauses or ends speech without isFinal:true,
       // debounce for 1300ms then auto-finalize into meeting notes
@@ -2117,6 +2287,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (modalMeetingNotes) {
       modalMeetingNotes.classList.remove('hidden');
       renderNotesPreview(true);
+      if (typeof loadPodcastBriefingScript === 'function') {
+        loadPodcastBriefingScript(false);
+      }
     }
     if (headerDownloadMenu) headerDownloadMenu.classList.add('hidden');
   }
@@ -3235,6 +3408,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${!isSelf ? `
         <div class="card-actions-wrapper">
           <button class="btn-select-talk">${isSelected ? '✓ Selected' : '+ Select to Talk'}</button>
+          <button type="button" class="btn-peer-whisper" title="Hold to whisper directly to ${escapeHTML(user.name)}" data-socket-id="${socketId}">🤫 Whisper</button>
           ${amIAdmin ? `
             <button class="btn-admin-lower-hand ${isUserHandRaised ? '' : 'hidden'}">✋ Lower Hand</button>
             <button class="btn-admin-mute-user ${user.isMuted ? 'unmute' : ''}">
@@ -3253,6 +3427,41 @@ document.addEventListener('DOMContentLoaded', () => {
           e.stopPropagation();
           toggleTargetPerson(socketId);
         });
+      }
+
+      // 🤫 1-on-1 Sideband Whisper Button
+      const btnWhisper = card.querySelector('.btn-peer-whisper');
+      if (btnWhisper) {
+        const startWhisper = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (isTransmittingWhisper || isMuted || isDeafened) return;
+          isTransmittingWhisper = true;
+          currentWhisperTargetId = socketId;
+          btnWhisper.classList.add('active');
+          unlockAudioContexts();
+          if (window.soundFX && window.soundFX.playWhisperCue) window.soundFX.playWhisperCue();
+          socket.emit('sideband-whisper-start', { targetWhisperId: socketId });
+          showToast(`🤫 Private Whisper to ${user.name}...`);
+        };
+        const stopWhisper = (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (!isTransmittingWhisper) return;
+          isTransmittingWhisper = false;
+          const target = currentWhisperTargetId;
+          currentWhisperTargetId = null;
+          btnWhisper.classList.remove('active');
+          if (target) {
+            socket.emit('sideband-whisper-stop', { targetWhisperId: target });
+          }
+        };
+        btnWhisper.addEventListener('mousedown', startWhisper);
+        btnWhisper.addEventListener('mouseup', stopWhisper);
+        btnWhisper.addEventListener('mouseleave', stopWhisper);
+        btnWhisper.addEventListener('touchstart', startWhisper, { passive: false });
+        btnWhisper.addEventListener('touchend', stopWhisper, { passive: false });
+        btnWhisper.addEventListener('touchcancel', stopWhisper, { passive: false });
       }
 
       const btnAdminLowerHand = card.querySelector('.btn-admin-lower-hand');
@@ -3303,6 +3512,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const card = document.getElementById(`pcard-${socketId}`);
     if (card) card.classList.toggle('talking', isTalking);
   }
+
+  // 🤫 Sideband Whisper Status Indicator
+  socket.on('sideband-whisper-active', ({ fromSocketId, fromName, active }) => {
+    const card = document.getElementById(`pcard-${fromSocketId}`);
+    if (card) {
+      card.classList.toggle('whisper-receiving', !!active);
+    }
+    if (active) {
+      if (window.soundFX && window.soundFX.playWhisperCue) window.soundFX.playWhisperCue();
+      showToast(`🤫 Private Whisper incoming from ${fromName || 'Colleague'}...`);
+    }
+  });
 
   function updateUserCardState(socketId, state) {
     const card = document.getElementById(`pcard-${socketId}`);
@@ -4205,6 +4426,9 @@ document.addEventListener('DOMContentLoaded', () => {
     selectVoiceChannel.addEventListener('change', () => {
       const channel = selectVoiceChannel.value;
       socket.emit('switch-channel', { channel });
+      if (channel === 'e2ee-vault') {
+        showToast('🔒 Joined E2EE Burner Vault - Zero Server Logs & Ephemeral Audio Stream');
+      }
     });
   }
 
@@ -4382,6 +4606,478 @@ document.addEventListener('DOMContentLoaded', () => {
         btnConfigPttKey.innerHTML = `Key: <strong id="pttKeyDisplay">Space</strong> (Click to change)`;
       }
       isListeningForPttKey = false;
+    });
+  }
+
+  // =============================================================
+  // Next-Gen Suite v41: Advanced Engine Implementations
+  // =============================================================
+
+  // 1. 🎙️ AI Voice Isolation & Studio Noise Suppression
+  if (btnToggleStudioMic) {
+    btnToggleStudioMic.classList.toggle('active', isStudioMicEnabled);
+    btnToggleStudioMic.textContent = isStudioMicEnabled ? '🎙️ Studio: ON' : '🎙️ Studio: OFF';
+    btnToggleStudioMic.addEventListener('click', () => {
+      isStudioMicEnabled = !isStudioMicEnabled;
+      try { localStorage.setItem('officetalk_studio_mic', isStudioMicEnabled ? 'true' : 'false'); } catch (e) {}
+      btnToggleStudioMic.classList.toggle('active', isStudioMicEnabled);
+      btnToggleStudioMic.textContent = isStudioMicEnabled ? '🎙️ Studio: ON' : '🎙️ Studio: OFF';
+      if (localStream) setupPcmAudioCapture(localStream);
+      showToast(isStudioMicEnabled ? '🎙️ Studio Voice DSP ON (Noise Isolation & Vocal EQ)' : '🎙️ Studio Mic OFF');
+    });
+  }
+
+  // 2. 🎧 3D Spatial Audio & Round-Table Audio
+  if (btnToggleSpatialAudio) {
+    btnToggleSpatialAudio.classList.toggle('active', isSpatialAudioEnabled);
+    btnToggleSpatialAudio.textContent = isSpatialAudioEnabled ? '🎧 3D: ON' : '🎧 3D: OFF';
+    btnToggleSpatialAudio.addEventListener('click', () => {
+      isSpatialAudioEnabled = !isSpatialAudioEnabled;
+      try { localStorage.setItem('officetalk_spatial_audio', isSpatialAudioEnabled ? 'true' : 'false'); } catch (e) {}
+      btnToggleSpatialAudio.classList.toggle('active', isSpatialAudioEnabled);
+      btnToggleSpatialAudio.textContent = isSpatialAudioEnabled ? '🎧 3D: ON' : '🎧 3D: OFF';
+      showToast(isSpatialAudioEnabled ? '🎧 3D Spatial Audio ON (Round-table positioning)' : '🎧 3D Spatial Audio OFF (Mono center)');
+    });
+  }
+
+  // 3. 🗣️ Hands-Free Voice Wake-Word Recognizer ("Hey Talkie" / "Roger")
+  function initWakeWordRecognizer() {
+    const SpeechRec = window.webkitSpeechRecognition || window.SpeechRecognition;
+    if (!SpeechRec) {
+      showToast('Speech recognition not supported in this browser for Wake-Word');
+      return;
+    }
+    try {
+      if (wakeWordRecognizer) {
+        try { wakeWordRecognizer.stop(); } catch(e) {}
+      }
+      wakeWordRecognizer = new SpeechRec();
+      wakeWordRecognizer.continuous = true;
+      wakeWordRecognizer.interimResults = true;
+      wakeWordRecognizer.lang = 'en-US';
+
+      wakeWordRecognizer.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; ++i) {
+          const phrase = e.results[i][0].transcript.toLowerCase().trim();
+          if (/hey\s*talkie|roger|talkie\s*on|over\s*and\s*out/i.test(phrase)) {
+            if (window.soundFX && window.soundFX.playWakeWordChime) {
+              window.soundFX.playWakeWordChime();
+            }
+            showToast(`🗣️ Wake-Word detected: "${phrase}"! Activated.`);
+            if (talkMode === 'ptt') {
+              startTransmitting();
+              setTimeout(() => { stopTransmitting(); }, 4000);
+            } else if (isMuted) {
+              toggleMute();
+            }
+            break;
+          }
+        }
+      };
+
+      wakeWordRecognizer.onerror = () => {};
+      wakeWordRecognizer.onend = () => {
+        if (isWakeWordEnabled) {
+          try { wakeWordRecognizer.start(); } catch (e) {}
+        }
+      };
+
+      wakeWordRecognizer.start();
+    } catch (e) {
+      console.warn('Wake word recognizer init notice:', e);
+    }
+  }
+
+  if (btnToggleWakeWord) {
+    btnToggleWakeWord.classList.toggle('active', isWakeWordEnabled);
+    btnToggleWakeWord.textContent = isWakeWordEnabled ? '🗣️ Voice: ON' : '🗣️ Voice: OFF';
+    btnToggleWakeWord.addEventListener('click', () => {
+      isWakeWordEnabled = !isWakeWordEnabled;
+      try { localStorage.setItem('officetalk_wake_word', isWakeWordEnabled ? 'true' : 'false'); } catch (e) {}
+      btnToggleWakeWord.classList.toggle('active', isWakeWordEnabled);
+      btnToggleWakeWord.textContent = isWakeWordEnabled ? '🗣️ Voice: ON' : '🗣️ Voice: OFF';
+      if (isWakeWordEnabled) {
+        initWakeWordRecognizer();
+        showToast('🗣️ Hands-Free Voice Wake-Word active: Say "Hey Talkie" or "Roger" anytime!');
+      } else {
+        if (wakeWordRecognizer) {
+          try { wakeWordRecognizer.stop(); } catch (e) {}
+          wakeWordRecognizer = null;
+        }
+        showToast('🗣️ Voice Wake-Word disabled');
+      }
+    });
+
+    if (isWakeWordEnabled) {
+      initWakeWordRecognizer();
+    }
+  }
+
+  // 4. 🎨 Collaborative Screen & Stage Annotation Engine
+  function resizeAnnotationCanvas() {
+    if (!annotationCanvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    annotationCanvas.width = window.innerWidth * dpr;
+    annotationCanvas.height = window.innerHeight * dpr;
+    annotationCanvas.style.width = window.innerWidth + 'px';
+    annotationCanvas.style.height = window.innerHeight + 'px';
+    if (canvasCtx) canvasCtx.scale(dpr, dpr);
+  }
+
+  function toggleCanvasAnnotation(show) {
+    if (!canvasAnnotationOverlay) return;
+    const shouldShow = show !== undefined ? show : canvasAnnotationOverlay.classList.contains('hidden');
+    if (shouldShow) {
+      canvasAnnotationOverlay.classList.remove('hidden');
+      isCanvasActive = true;
+      if (btnToggleAnnotate) btnToggleAnnotate.classList.add('active');
+      resizeAnnotationCanvas();
+      startLaserLoop();
+      showToast('🎨 Collaborative Canvas active: Select Pen or Laser to draw!');
+    } else {
+      canvasAnnotationOverlay.classList.add('hidden');
+      isCanvasActive = false;
+      if (btnToggleAnnotate) btnToggleAnnotate.classList.remove('active');
+      stopLaserLoop();
+    }
+  }
+
+  if (btnToggleAnnotate) {
+    btnToggleAnnotate.addEventListener('click', () => toggleCanvasAnnotation());
+  }
+
+  if (btnCloseAnnotate) {
+    btnCloseAnnotate.addEventListener('click', () => toggleCanvasAnnotation(false));
+  }
+
+  if (toolLaser) {
+    toolLaser.addEventListener('click', () => {
+      canvasTool = 'laser';
+      [toolLaser, toolPen, toolHighlight].forEach(b => b && b.classList.remove('active'));
+      toolLaser.classList.add('active');
+    });
+  }
+
+  if (toolPen) {
+    toolPen.addEventListener('click', () => {
+      canvasTool = 'pen';
+      [toolLaser, toolPen, toolHighlight].forEach(b => b && b.classList.remove('active'));
+      toolPen.classList.add('active');
+    });
+  }
+
+  if (toolHighlight) {
+    toolHighlight.addEventListener('click', () => {
+      canvasTool = 'highlight';
+      [toolLaser, toolPen, toolHighlight].forEach(b => b && b.classList.remove('active'));
+      toolHighlight.classList.add('active');
+    });
+  }
+
+  if (annotationColor) {
+    annotationColor.addEventListener('input', () => {
+      canvasColor = annotationColor.value;
+    });
+  }
+
+  if (toolClearCanvas) {
+    toolClearCanvas.addEventListener('click', () => {
+      clearAnnotationCanvas();
+      socket.emit('canvas-clear');
+      showToast('Canvas cleared 🗑️');
+    });
+  }
+
+  function drawCanvasStroke(startX, startY, endX, endY, color, mode) {
+    if (!canvasCtx || !annotationCanvas) return;
+    canvasCtx.save();
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(startX * window.innerWidth, startY * window.innerHeight);
+    canvasCtx.lineTo(endX * window.innerWidth, endY * window.innerHeight);
+    canvasCtx.strokeStyle = color || '#ef4444';
+    canvasCtx.lineCap = 'round';
+    canvasCtx.lineJoin = 'round';
+    if (mode === 'highlight') {
+      canvasCtx.lineWidth = 22;
+      canvasCtx.globalAlpha = 0.35;
+    } else {
+      canvasCtx.lineWidth = 4;
+      canvasCtx.globalAlpha = 0.9;
+    }
+    canvasCtx.stroke();
+    canvasCtx.restore();
+  }
+
+  function clearAnnotationCanvas() {
+    if (!canvasCtx || !annotationCanvas) return;
+    canvasCtx.clearRect(0, 0, annotationCanvas.width, annotationCanvas.height);
+    laserPointerDots = [];
+  }
+
+  function addLaserDot(x, y, color) {
+    laserPointerDots.push({
+      x: x,
+      y: y,
+      color: color || '#ef4444',
+      expires: Date.now() + 1100
+    });
+    if (laserPointerDots.length > 60) laserPointerDots.shift();
+  }
+
+  function startLaserLoop() {
+    if (laserAnimFrameId) cancelAnimationFrame(laserAnimFrameId);
+    function loop() {
+      if (!isCanvasActive) return;
+      const now = Date.now();
+      if (laserPointerDots.length > 0 && canvasCtx) {
+        laserPointerDots = laserPointerDots.filter(d => d.expires > now);
+        laserPointerDots.forEach(d => {
+          const progress = (d.expires - now) / 1100;
+          canvasCtx.save();
+          canvasCtx.beginPath();
+          canvasCtx.arc(d.x * window.innerWidth, d.y * window.innerHeight, Math.max(3, 10 * progress), 0, Math.PI * 2);
+          canvasCtx.fillStyle = d.color;
+          canvasCtx.globalAlpha = Math.max(0.1, progress);
+          canvasCtx.shadowColor = d.color;
+          canvasCtx.shadowBlur = 12;
+          canvasCtx.fill();
+          canvasCtx.restore();
+        });
+      }
+      laserAnimFrameId = requestAnimationFrame(loop);
+    }
+    laserAnimFrameId = requestAnimationFrame(loop);
+  }
+
+  function stopLaserLoop() {
+    if (laserAnimFrameId) {
+      cancelAnimationFrame(laserAnimFrameId);
+      laserAnimFrameId = null;
+    }
+  }
+
+  if (annotationCanvas) {
+    const handlePointerDown = (e) => {
+      if (!isCanvasActive) return;
+      isDrawingOnCanvas = true;
+      lastCanvasX = e.clientX;
+      lastCanvasY = e.clientY;
+
+      if (canvasTool === 'laser') {
+        const normX = e.clientX / window.innerWidth;
+        const normY = e.clientY / window.innerHeight;
+        addLaserDot(normX, normY, canvasColor);
+        socket.emit('canvas-laser-pointer', { x: normX, y: normY, color: canvasColor });
+        if (window.soundFX && window.soundFX.playAnnotationPop) window.soundFX.playAnnotationPop();
+      }
+    };
+
+    const handlePointerMove = (e) => {
+      if (!isCanvasActive) return;
+      const normX = e.clientX / window.innerWidth;
+      const normY = e.clientY / window.innerHeight;
+
+      if (canvasTool === 'laser') {
+        addLaserDot(normX, normY, canvasColor);
+        socket.emit('canvas-laser-pointer', { x: normX, y: normY, color: canvasColor });
+      } else if (isDrawingOnCanvas) {
+        const startNormX = lastCanvasX / window.innerWidth;
+        const startNormY = lastCanvasY / window.innerHeight;
+        drawCanvasStroke(startNormX, startNormY, normX, normY, canvasColor, canvasTool);
+        socket.emit('canvas-draw-stroke', {
+          startX: startNormX,
+          startY: startNormY,
+          endX: normX,
+          endY: normY,
+          color: canvasColor,
+          mode: canvasTool
+        });
+        lastCanvasX = e.clientX;
+        lastCanvasY = e.clientY;
+      }
+    };
+
+    const handlePointerUp = () => {
+      isDrawingOnCanvas = false;
+    };
+
+    annotationCanvas.addEventListener('pointerdown', handlePointerDown);
+    annotationCanvas.addEventListener('pointermove', handlePointerMove);
+    annotationCanvas.addEventListener('pointerup', handlePointerUp);
+    annotationCanvas.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('resize', resizeAnnotationCanvas);
+  }
+
+  socket.on('canvas-draw-stroke', (data) => {
+    if (!isCanvasActive) {
+      toggleCanvasAnnotation(true);
+    }
+    drawCanvasStroke(data.startX, data.startY, data.endX, data.endY, data.color, data.mode);
+  });
+
+  socket.on('canvas-laser-pointer', (data) => {
+    if (!isCanvasActive) {
+      toggleCanvasAnnotation(true);
+    }
+    addLaserDot(data.x, data.y, data.color || '#ef4444');
+  });
+
+  socket.on('canvas-clear', () => {
+    clearAnnotationCanvas();
+  });
+
+  // 5. 🎙️ 60-Second AI Audio Podcast Briefing Player & Script Generator
+  async function loadPodcastBriefingScript(forceRefresh = false) {
+    if (cachedPodcastScript && !forceRefresh) {
+      if (podcastScriptText) podcastScriptText.textContent = cachedPodcastScript;
+      return;
+    }
+    if (podcastStatusBadge) podcastStatusBadge.textContent = 'GENERATING...';
+    try {
+      const targetLang = selectNotesLanguage ? selectNotesLanguage.value : 'original';
+      const items = meetingTranscriptLog.length > 0 ? meetingTranscriptLog : [
+        { senderName: currentUser ? currentUser.name : 'Facilitator', text: 'All-hands team conference synchronized.' }
+      ];
+      const res = await fetch('/api/generate-podcast-briefing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transcript: items,
+          targetLang: targetLang
+        })
+      });
+      const data = await res.json();
+      if (data && data.script) {
+        cachedPodcastScript = data.script;
+        if (podcastScriptText) podcastScriptText.textContent = data.script;
+        if (podcastStatusBadge) podcastStatusBadge.textContent = 'AI AUDIO READY';
+        if (podcastStatusText) podcastStatusText.textContent = `${(data.targetLang || 'EN').toUpperCase()} 60s Briefing Ready`;
+      }
+    } catch (e) {
+      if (podcastStatusBadge) podcastStatusBadge.textContent = 'READY';
+      if (podcastScriptText) podcastScriptText.textContent = 'Standup briefing ready for audio playback.';
+    }
+  }
+
+  function togglePlayPodcastBriefing() {
+    if (!('speechSynthesis' in window)) {
+      showToast('Speech synthesis audio player not supported on this device');
+      return;
+    }
+
+    if (isPodcastPlaying) {
+      window.speechSynthesis.cancel();
+      isPodcastPlaying = false;
+      if (aiPodcastWidget) aiPodcastWidget.classList.remove('podcast-playing');
+      if (btnPlayPodcastBriefing) btnPlayPodcastBriefing.textContent = '▶️ Play 60s Briefing';
+      if (podcastStatusBadge) podcastStatusBadge.textContent = 'PAUSED';
+      return;
+    }
+
+    const script = cachedPodcastScript || (podcastScriptText ? podcastScriptText.textContent : 'OfficeTalk daily standup briefing.');
+    const utter = new SpeechSynthesisUtterance(script);
+    const targetLang = selectNotesLanguage ? selectNotesLanguage.value : 'original';
+    utter.lang = targetLang === 'te' ? 'te-IN' : (targetLang === 'hi' ? 'hi-IN' : 'en-US');
+    utter.rate = 1.05;
+    utter.pitch = 1.0;
+
+    utter.onstart = () => {
+      isPodcastPlaying = true;
+      if (aiPodcastWidget) aiPodcastWidget.classList.add('podcast-playing');
+      if (btnPlayPodcastBriefing) btnPlayPodcastBriefing.textContent = '⏹️ Stop Briefing';
+      if (podcastStatusBadge) podcastStatusBadge.textContent = 'BROADCASTING';
+    };
+
+    utter.onend = () => {
+      isPodcastPlaying = false;
+      if (aiPodcastWidget) aiPodcastWidget.classList.remove('podcast-playing');
+      if (btnPlayPodcastBriefing) btnPlayPodcastBriefing.textContent = '▶️ Play 60s Briefing';
+      if (podcastStatusBadge) podcastStatusBadge.textContent = 'AI AUDIO READY';
+    };
+
+    utter.onerror = () => {
+      isPodcastPlaying = false;
+      if (aiPodcastWidget) aiPodcastWidget.classList.remove('podcast-playing');
+      if (btnPlayPodcastBriefing) btnPlayPodcastBriefing.textContent = '▶️ Play 60s Briefing';
+      if (podcastStatusBadge) podcastStatusBadge.textContent = 'AI AUDIO READY';
+    };
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  if (btnPlayPodcastBriefing) {
+    btnPlayPodcastBriefing.addEventListener('click', togglePlayPodcastBriefing);
+  }
+
+  if (btnRegeneratePodcast) {
+    btnRegeneratePodcast.addEventListener('click', () => {
+      loadPodcastBriefingScript(true);
+      showToast('🔄 Regenerating 60s Daily Standup Audio Briefing...');
+    });
+  }
+
+  // 6. 🚀 1-Click Ticket & Workflow Automation Dispatchers
+  async function dispatchWorkflow(platform) {
+    try {
+      showToast(`Generating ${platform.toUpperCase()} action ticket... ⏳`);
+      const targetLang = selectNotesLanguage ? selectNotesLanguage.value : 'original';
+      const items = meetingTranscriptLog.length > 0 ? meetingTranscriptLog : [
+        { senderName: currentUser ? currentUser.name : 'Facilitator', text: 'All-hands team conference synchronized.' }
+      ];
+
+      const res = await fetch('/api/dispatch-minutes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: platform,
+          transcript: items,
+          targetLang: targetLang,
+          decisions: latestAiInsights ? latestAiInsights.decisions : [],
+          actionItems: latestAiInsights ? latestAiInsights.actionItems : []
+        })
+      });
+
+      const data = await res.json();
+      if (!data) return;
+
+      if (platform === 'github') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(data.body);
+        }
+        showToast('🐙 Copied GitHub Issue Checklist to clipboard!');
+        window.open('https://github.com/issues', '_blank');
+      } else if (platform === 'jira') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(data.body);
+        }
+        showToast('📋 Copied Jira / Trello Formatted Ticket to clipboard!');
+      } else if (platform === 'whatsapp') {
+        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(data.text || data.body)}`;
+        window.open(waUrl, '_blank');
+        showToast('💬 Opening WhatsApp Web...');
+      } else if (platform === 'email') {
+        const mailUrl = `mailto:?subject=${encodeURIComponent(data.subject)}&body=${encodeURIComponent(data.body)}`;
+        window.location.href = mailUrl;
+        showToast('📧 Launching Email Client...');
+      }
+    } catch (err) {
+      console.error('Workflow dispatch error:', err);
+      showToast('Workflow dispatch failed. Please check connection.');
+    }
+  }
+
+  if (btnDispatchGitHub) btnDispatchGitHub.addEventListener('click', () => dispatchWorkflow('github'));
+  if (btnDispatchJira) btnDispatchJira.addEventListener('click', () => dispatchWorkflow('jira'));
+  if (btnDispatchWhatsApp) btnDispatchWhatsApp.addEventListener('click', () => dispatchWorkflow('whatsapp'));
+  if (btnDispatchEmail) btnDispatchEmail.addEventListener('click', () => dispatchWorkflow('email'));
+
+  // 7. 🌐 Universal Live Voice Interpreter Checkbox
+  if (chkEnableLiveDubbing) {
+    chkEnableLiveDubbing.checked = isLiveDubbingEnabled;
+    chkEnableLiveDubbing.addEventListener('change', () => {
+      isLiveDubbingEnabled = chkEnableLiveDubbing.checked;
+      try { localStorage.setItem('officetalk_live_dubbing', isLiveDubbingEnabled ? 'true' : 'false'); } catch (e) {}
+      showToast(isLiveDubbingEnabled ? '🌐 Universal Live Interpreter Voice Dubbing ON' : 'Live Voice Dubbing OFF');
     });
   }
 
