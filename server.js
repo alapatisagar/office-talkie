@@ -11,6 +11,17 @@ const compression = require('compression');
 
 const app = express();
 
+// Enable CORS for all incoming requests (crucial for cross-origin setups like Vercel frontend + Render backend)
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+  next();
+});
+
 // Enable Gzip/Brotli compression for HTML, CSS, JS, JSON & SVGs
 app.use(compression({
   threshold: 256
@@ -736,16 +747,21 @@ io.on('connection', (socket) => {
     try {
       const cleanPack = (packId || 'brahmanandam-classics').toLowerCase();
       const dirPath = path.join(__dirname, 'public', 'stickers', 'telugu-movie', cleanPack);
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
+      let relativeUrl = fileData; // Fallback to inline Data URI if filesystem is read-only (e.g. Vercel)
+
+      try {
+        if (!fs.existsSync(dirPath)) {
+          fs.mkdirSync(dirPath, { recursive: true });
+        }
+        const safeFileName = fileName ? `${Date.now()}_${path.basename(fileName)}` : `${Date.now()}.webp`;
+        const filePath = path.join(dirPath, safeFileName);
+        const base64Data = fileData.replace(/^data:image\/\w+;base64,/, '');
+        fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+        relativeUrl = `/stickers/telugu-movie/${cleanPack}/${safeFileName}`;
+      } catch (fsErr) {
+        console.warn('Filesystem read-only (e.g. Vercel mode). Serving sticker via Data URI:', fsErr.message);
       }
 
-      const safeFileName = fileName ? `${Date.now()}_${path.basename(fileName)}` : `${Date.now()}.webp`;
-      const filePath = path.join(dirPath, safeFileName);
-      const base64Data = fileData.replace(/^data:image\/\w+;base64,/, '');
-      fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-
-      const relativeUrl = `/stickers/telugu-movie/${cleanPack}/${safeFileName}`;
       const newStickerObj = {
         id: `${cleanPack}_${Date.now()}`,
         packId: cleanPack,
@@ -951,29 +967,36 @@ function getLocalIpAddresses() {
 const PORT = process.env.PORT || 3000;
 const protocol = USE_HTTPS ? 'https' : 'http';
 
-server.listen(PORT, '0.0.0.0', () => {
-  const ips = getLocalIpAddresses();
-  console.log(`====================================================`);
-  console.log(` 🎙️  OfficeTalk Multi-Target Voice Server is LIVE on ${protocol.toUpperCase()}!`);
-  console.log(` 💻 Local Access:    ${protocol}://localhost:${PORT}`);
-  ips.forEach(ip => {
-    console.log(` 📱 Mobile / Network: ${protocol}://${ip}:${PORT}`);
-  });
-  console.log(`====================================================`);
+if (!process.env.VERCEL) {
+  server.listen(PORT, '0.0.0.0', () => {
+    const ips = getLocalIpAddresses();
+    console.log(`====================================================`);
+    console.log(` 🎙️  OfficeTalk Multi-Target Voice Server is LIVE on ${protocol.toUpperCase()}!`);
+    console.log(` 💻 Local Access:    ${protocol}://localhost:${PORT}`);
+    ips.forEach(ip => {
+      console.log(` 📱 Mobile / Network: ${protocol}://${ip}:${PORT}`);
+    });
+    console.log(`====================================================`);
 
-  // Render 24/7 Keep-Alive Self-Pinger (prevents 15-minute free tier container sleep)
-  const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL;
-  if (RENDER_EXTERNAL_URL) {
-    console.log(`[Keep-Alive] 🚀 Active self-ping scheduled for ${RENDER_EXTERNAL_URL}/healthz every 12 minutes`);
-    const pingLib = RENDER_EXTERNAL_URL.startsWith('https') ? https : http;
-    setInterval(() => {
-      try {
-        pingLib.get(`${RENDER_EXTERNAL_URL}/healthz`, (res) => {
-          // Connection refreshed
-        }).on('error', (err) => {
-          console.warn('[Keep-Alive Warning]', err.message);
-        });
-      } catch (e) {}
-    }, 12 * 60 * 1000);
-  }
-});
+    // Render 24/7 Keep-Alive Self-Pinger (prevents 15-minute free tier container sleep)
+    const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || 'https://office-talkie.onrender.com';
+    if (RENDER_EXTERNAL_URL) {
+      console.log(`[Keep-Alive] 🚀 Active self-ping scheduled for ${RENDER_EXTERNAL_URL}/healthz every 12 minutes`);
+      const pingLib = RENDER_EXTERNAL_URL.startsWith('https') ? https : http;
+      setInterval(() => {
+        try {
+          pingLib.get(`${RENDER_EXTERNAL_URL}/healthz`, (res) => {
+            // Connection refreshed
+          }).on('error', (err) => {
+            console.warn('[Keep-Alive Warning]', err.message);
+          });
+        } catch (e) {}
+      }, 12 * 60 * 1000);
+    }
+  });
+}
+
+// Export for Vercel Serverless Functions and module consumers
+module.exports = server;
+module.exports.app = app;
+module.exports.io = io;

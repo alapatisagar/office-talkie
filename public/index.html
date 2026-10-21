@@ -678,8 +678,14 @@
     </div>
   </div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="audio-fx.js?v=41"></script>
-  <script src="app.js?v=41"></script>
+  <!-- Reliable Socket.IO client loader (CDN with local fallback) -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    if (typeof io === 'undefined') {
+      document.write('<script src="/socket.io/socket.io.js"><\/script>');
+    }
+  </script>
+  <script src="audio-fx.js?v=42"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>

@@ -232,16 +232,39 @@ document.addEventListener('DOMContentLoaded', () => {
   let laserAnimFrameId = null;
   const canvasCtx = annotationCanvas ? annotationCanvas.getContext('2d') : null;
 
-  // --- State Variables ---
+  // --- State Variables & Dynamic Server Connection ---
+  function getBackendServerUrl() {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryServer = urlParams.get('server');
+      if (queryServer) {
+        localStorage.setItem('officetalk_custom_server', queryServer);
+        return queryServer;
+      }
+      const savedServer = localStorage.getItem('officetalk_custom_server');
+      if (savedServer && savedServer.trim()) {
+        return savedServer.trim();
+      }
+      if (window.OFFICETALK_SERVER_URL) {
+        return window.OFFICETALK_SERVER_URL;
+      }
+    } catch (e) {}
+    return undefined;
+  }
+
+  const backendUrl = getBackendServerUrl();
   const chatMessagesHistory = [];
-  const socket = io({
+  const socketOptions = {
     transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
     timeout: 20000
-  });
+  };
+  const socket = (typeof io !== 'undefined')
+    ? (backendUrl ? io(backendUrl, socketOptions) : io(socketOptions))
+    : { on: () => {}, emit: () => {}, connected: false };
   let currentUser = null;
   const selectedTargetIds = new Set(['all']);
 
