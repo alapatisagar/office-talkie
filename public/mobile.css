@@ -1,0 +1,338 @@
+/* OfficeTalk responsive layout — laptops, tablets and phones.
+   Loaded after style.css, so these rules win where they overlap. */
+
+/* Quick buttons in the header (chat + tools menu). */
+.header-quick {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-quick .quick-btn {
+  position: relative;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.header-quick .quick-btn.active,
+.header-quick .quick-btn:hover {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.header-quick .quick-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--accent-red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-quick .quick-badge[hidden] { display: none; }
+
+.tools-sheet-title { display: none; }
+
+/* The menu lives inside the header, so lift the header above the dimmed backdrop */
+body.tools-open .app-header { z-index: 1350; }
+
+/* ---------- All screens: header tools live in a tidy menu ---------- */
+@media all {
+  .header-quick { display: flex; }
+
+  .app-header { gap: 10px; }
+
+  .header-actions {
+    display: none !important;
+    position: fixed;
+    top: 70px;
+    right: 12px;
+    width: min(440px, calc(100vw - 24px));
+    max-height: calc(100vh - 90px);
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--bg-card);
+    border: 1px solid var(--accent-gold);
+    border-radius: 18px;
+    padding: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    z-index: 1400;
+    flex-wrap: wrap;
+    align-items: stretch;
+    align-content: flex-start;
+    gap: 8px;
+  }
+
+  body.tools-open .header-actions { display: flex !important; }
+
+  .tools-sheet-title {
+    display: block;
+    flex: 1 1 100%;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent-gold);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    padding: 2px 4px 4px;
+  }
+
+  .header-actions > .icon-btn,
+  .header-actions > .header-download-wrapper {
+    flex: 1 1 calc(50% - 8px);
+    min-height: 42px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .header-actions > .status-select {
+    flex: 1 1 100%;
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  .header-actions > .user-profile-badge {
+    flex: 1 1 100%;
+    order: -1;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  /* chat has its own quick button in the header */
+  .header-actions > .btn-chat-toggle { display: none !important; }
+
+  .header-download-wrapper { display: block; }
+  .header-download-wrapper .btn-header-download { width: 100%; justify-content: center; min-height: 42px; }
+  .header-download-menu {
+    position: static !important;
+    width: 100% !important;
+    margin-top: 8px;
+    box-shadow: none !important;
+  }
+
+  .tools-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* Chat bar: keep the Send button on screen */
+.chat-input-form input { min-width: 0; }
+.chat-input-form { gap: 6px; }
+.chat-input-form .btn-chat-tool { padding: 7px 8px; flex-shrink: 0; font-size: 15px; line-height: 1; }
+@media (min-width: 1200px) { .sidebar-chat { width: 380px; } }
+#btnSendChat { flex-shrink: 0; }
+
+/* ---------- Tablets ---------- */
+@media (max-width: 1024px) {
+  .sidebar-chat { width: 320px; }
+  .participant-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .controls-main { flex-wrap: wrap; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  body.dark-theme {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app-header {
+    height: auto;
+    min-height: 56px;
+    padding: 6px 10px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+  }
+
+  .logo-container { gap: 8px; min-width: 0; }
+  .logo-icon { font-size: 18px; padding: 4px 7px; border-radius: 10px; }
+  .app-title { font-size: 16px; }
+  .app-tagline { display: none; }
+
+  .header-status { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .current-channel-pill { padding: 4px 10px; font-size: 11px; gap: 6px; white-space: nowrap; }
+  .ping-badge { font-size: 10px; padding: 3px 7px; }
+
+  .header-quick .quick-btn { padding: 7px 10px; font-size: 13px; }
+  .header-quick .quick-label { display: none; }
+
+  .header-actions {
+    top: calc(60px + env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: calc(100dvh - 76px - env(safe-area-inset-top));
+    border-radius: 16px;
+  }
+
+  .app-body { flex-direction: column; }
+
+  .voice-stage {
+    padding: 10px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+
+  /* Admin tools: one swipeable row */
+  .admin-control-panel {
+    padding: 10px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .admin-panel-actions {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .btn-admin-action { white-space: nowrap; flex-shrink: 0; padding: 8px 12px; }
+
+  .target-select-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px 10px;
+    gap: 6px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+  }
+  .target-left { flex-wrap: wrap; gap: 6px; }
+  .target-label { font-size: 12px; }
+  .btn-target-all, .target-summary-badge { font-size: 11px; padding: 6px 10px; }
+  .target-hint { display: none; }
+
+  .participant-grid {
+    flex: 1 0 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+    overflow: visible;
+  }
+  .participant-card { padding: 12px 8px; border-radius: 14px; }
+  .participant-card:hover { transform: none; }
+  .participant-avatar { width: 56px; height: 56px; }
+  .participant-name { font-size: 13px; }
+  .cartoon-sticker-badge, .admin-crown-tag { font-size: 9px; padding: 2px 6px; }
+  .empty-room-placeholder { height: 170px; }
+  .placeholder-icon { font-size: 40px; }
+
+  /* Talk controls stay at the bottom of the screen */
+  .control-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    padding: 10px;
+    gap: 10px;
+    border-radius: 16px;
+  }
+  .vu-meter-container { gap: 10px; }
+  .vu-label { width: auto; font-size: 11px; white-space: nowrap; }
+  .controls-main { flex-direction: column; align-items: stretch; gap: 10px; }
+  .mode-toggle-group { width: 100%; }
+  .mode-btn { flex: 1; padding: 10px 6px; font-size: 12px; }
+  .ptt-button-wrapper { width: 100%; }
+  .btn-ptt {
+    max-width: none;
+    width: 100%;
+    height: 84px;
+    border-radius: 20px;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+  .ptt-text { font-size: 18px; }
+  .ptt-target-info { font-size: 12px; }
+  .action-buttons-group { width: 100%; gap: 8px; }
+  .btn-action { flex: 1; justify-content: center; padding: 10px 6px; font-size: 12px; }
+
+  /* Chat becomes a full-screen panel opened from the 💬 button */
+  .sidebar-chat {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(56px + env(safe-area-inset-top));
+    bottom: 0;
+    width: 100%;
+    z-index: 1500;
+    border-left: none;
+    border-top: 1px solid var(--border-color);
+  }
+  .sidebar-chat.collapsed { display: none !important; }
+  .chat-input-form {
+    padding: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .chat-input-form input { min-width: 0; }
+  .btn-chat-tool { padding: 8px !important; }
+  .chat-gif-img, .chat-sticker-photo-wrapper { max-width: 70vw; }
+
+  /* Bigger text in inputs stops iPhones zooming in */
+  input[type="text"], input[type="search"], select, textarea,
+  .chat-input-form input, .form-group input, .form-group select {
+    font-size: 16px !important;
+  }
+
+  .modal-backdrop { padding: 10px; }
+  .modal-card { padding: 18px; border-radius: 16px; }
+  .modal-header h2 { font-size: 18px; }
+  .modal-notes-card { width: 100% !important; max-height: calc(100dvh - 20px) !important; }
+  .modal-header-with-close { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .notes-modal-body { padding: 12px 14px; }
+  .notes-modal-actions { padding: 10px 14px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .notes-modal-left-actions, .notes-modal-right-actions { width: 100%; }
+  .notes-modal-actions .btn-action, .notes-modal-actions .btn-primary { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .transcript-items-wrapper { min-height: 160px; max-height: 40vh; }
+
+  .live-caption-overlay { bottom: 250px; width: 94%; }
+  .caption-text { font-size: 14px; }
+  .office-toast { bottom: calc(230px + env(safe-area-inset-bottom)); max-width: 92vw; text-align: center; }
+
+  .screen-share-overlay { top: 64px; bottom: 16px; }
+  .annotation-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 94%;
+    border-radius: 18px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .priority-intercom-banner { padding: 8px 12px; font-size: 12px; }
+}
+
+@media (max-width: 400px) {
+  .ping-badge { display: none; }
+  .participant-avatar { width: 48px; height: 48px; }
+  .btn-ptt { height: 76px; }
+}
+
+/* Short screens (phone in landscape): keep the talk button reachable */
+@media (max-height: 500px) and (orientation: landscape) {
+  .btn-ptt { height: 56px; }
+  .participant-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}

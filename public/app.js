@@ -340,6 +340,27 @@ document.addEventListener('DOMContentLoaded', () => {
   const onlineUsersMap = new Map(); // socketId -> userData
   const chatMessagesMap = new Map(); // messageId -> DOMElement
 
+  // Shrink a photo to a small JPEG so avatars load fast on mobile data
+  function shrinkImageDataUrl(dataUrl, maxSize = 256) {
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          try { resolve(canvas.toDataURL('image/jpeg', 0.85)); } catch (e) { resolve(dataUrl); }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      } catch (e) {
+        resolve(dataUrl);
+      }
+    });
+  }
+
   // Haptic feedback helper
   function triggerHaptic(pattern = [30]) {
     if ('vibrate' in navigator) {
@@ -349,13 +370,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // App Theme Switcher
   function applyAppTheme(themeName) {
-    document.body.classList.remove('theme-cyberpunk', 'theme-matrix', 'theme-midnight');
+    document.body.classList.remove('theme-yellowred', 'theme-cyberpunk', 'theme-matrix', 'theme-midnight');
     if (themeName !== 'slate') document.body.classList.add(`theme-${themeName}`);
     try { localStorage.setItem('officetalk_app_theme', themeName); } catch (e) {}
   }
 
   if (selectAppTheme) {
-    const savedTheme = localStorage.getItem('officetalk_app_theme') || 'slate';
+    const savedTheme = localStorage.getItem('officetalk_app_theme') || 'yellowred';
     selectAppTheme.value = savedTheme;
     applyAppTheme(savedTheme);
     selectAppTheme.addEventListener('change', () => applyAppTheme(selectAppTheme.value));
@@ -484,7 +505,26 @@ document.addEventListener('DOMContentLoaded', () => {
   function checkIsAdmin(name) {
     if (!name) return false;
     const clean = name.trim().toLowerCase();
-    return clean.includes('sagar') || clean.includes('admin') || clean.includes('host') || clean.includes('lead') || clean.includes('boss') || clean.includes('master');
+    return clean.includes('sagar') || clean.includes('admin');
+  }
+
+  function getSavedAdminPin() {
+    try { return localStorage.getItem('officetalk_admin_pin') || ''; } catch (e) { return ''; }
+  }
+
+  function showSetupModalForPin(nameValue) {
+    const modal = document.getElementById('modalSetup');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    modal.classList.remove('hidden');
+    const nameEl = document.getElementById('setupName');
+    if (nameEl && nameValue) nameEl.value = nameValue;
+    initSetupModalEvents();
+    const pinEl = document.getElementById('setupAdminPin');
+    if (pinEl) {
+      pinEl.value = '';
+      setTimeout(() => pinEl.focus(), 50);
+    }
   }
 
   function createSafeAudioContext() {
@@ -519,7 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const start = Date.now();
       socket.emit('ping-check', start);
     }
-  }, 3000);
+  }, 10000);
 
   socket.on('pong-check', (clientTimestamp) => {
     const rtt = Date.now() - clientTimestamp;
@@ -565,6 +605,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const setupNameInput = document.getElementById('setupName');
     const nonAdminGroup = document.getElementById('nonAdminStickerGroup');
     const adminGroup = document.getElementById('adminPhotoUploadGroup');
+    const adminPinGroup = document.getElementById('adminPinGroup');
     const inputPhoto = document.getElementById('inputAdminAvatarPhoto');
     const photoPreview = document.getElementById('adminPhotoPreview');
 
@@ -576,10 +617,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const isAdmin = checkIsAdmin(val);
         if (isAdmin) {
           if (adminGroup) adminGroup.classList.remove('hidden');
+          if (adminPinGroup) adminPinGroup.classList.remove('hidden');
           if (nonAdminGroup) nonAdminGroup.classList.add('hidden');
         } else {
           if (nonAdminGroup) nonAdminGroup.classList.remove('hidden');
           if (adminGroup) adminGroup.classList.add('hidden');
+          if (adminPinGroup) adminPinGroup.classList.add('hidden');
         }
       };
       setupNameInput.addEventListener('input', updateRoleUI);
@@ -595,8 +638,9 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         const reader = new FileReader();
-        reader.onload = (e) => {
-          customAdminAvatarPhoto = e.target.result;
+        reader.onload = async (e) => {
+          customAdminAvatarPhoto = await shrinkImageDataUrl(e.target.result);
+          try { localStorage.setItem('officetalk_admin_photo', customAdminAvatarPhoto); } catch (err) {}
           if (photoPreview) {
             photoPreview.style.backgroundImage = `url('${customAdminAvatarPhoto}')`;
             photoPreview.classList.remove('hidden');
@@ -610,8 +654,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnQuickAdmin) {
       btnQuickAdmin.onclick = (e) => {
         e.preventDefault();
-        if (setupNameInput) setupNameInput.value = 'Sagar Alapati';
-        performUserConnect('Sagar Alapati');
+        if (setupNameInput) {
+          setupNameInput.value = 'Sagar Alapati';
+          setupNameInput.dispatchEvent(new Event('input'));
+        }
+        const pinEl = document.getElementById('setupAdminPin');
+        if ((pinEl && pinEl.value.trim()) || getSavedAdminPin()) {
+          performUserConnect('Sagar Alapati');
+        } else {
+          showToast('🔐 Enter the admin PIN, then tap Connect');
+          if (pinEl) pinEl.focus();
+        }
       };
     }
 
@@ -654,6 +707,16 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (e) {}
 
       const isAdmin = checkIsAdmin(rawName);
+      let adminPin = '';
+      if (isAdmin) {
+        const pinEl = document.getElementById('setupAdminPin');
+        adminPin = (pinEl && pinEl.value.trim()) || getSavedAdminPin();
+        if (!adminPin) {
+          showSetupModalForPin(rawName);
+          showToast('🔐 Admin PIN required for this name');
+          return;
+        }
+      }
       let avatar = '👑';
       let cartoonSticker = '👑 Admin';
 
@@ -679,8 +742,10 @@ document.addEventListener('DOMContentLoaded', () => {
         talkMode,
         presenceStatus
       };
+      if (isAdmin) currentUser.adminPin = adminPin;
 
-      updateHeaderProfile(currentUser);
+      // Admin tools appear only after the server accepts the PIN
+      updateHeaderProfile({ ...currentUser, isAdmin: false });
 
       if (modal) {
         modal.style.display = 'none';
@@ -697,7 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       unlockAudioContexts();
       initLocalMicrophone().catch(err => console.log('Mic init notice:', err));
-      showToast(`Connected as ${rawName} ${isAdmin ? '👑' : '🚀'}`);
+      showToast(isAdmin ? 'Checking admin PIN… 🔐' : `Connected as ${rawName} 🚀`);
     } catch (err) {
       console.error('[User Connect Error]', err);
     }
@@ -767,7 +832,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   socket.on('connect_error', (err) => {
     console.warn('Socket connect error:', err.message);
-    if (headerUserName) headerUserName.textContent = 'Server waking up... ⏳';
+    if (headerUserName) headerUserName.textContent = 'Connecting... ⏳';
   });
 
   if (socket.connected) {
@@ -777,6 +842,18 @@ document.addEventListener('DOMContentLoaded', () => {
     syncUserWithServer();
   }
 
+
+  socket.on('admin-pin-error', ({ message, locked }) => {
+    const triedName = currentUser ? currentUser.name : (localStorage.getItem('officetalk_user_name') || '');
+    try { localStorage.removeItem('officetalk_admin_pin'); } catch (e) {}
+    currentUser = null;
+    if (headerUserName) headerUserName.textContent = 'Not connected';
+    const adminPanel = document.getElementById('adminControlPanel');
+    if (adminPanel) adminPanel.classList.add('hidden');
+    showToast(`🔐 ${message}`);
+    if (!locked) showSetupModalForPin(triedName);
+    else alert(`🔐 ${message}`);
+  });
 
   socket.on('room-locked-error', ({ message }) => {
     alert(`🔒 Connection Blocked: ${message}`);
@@ -892,7 +969,18 @@ document.addEventListener('DOMContentLoaded', () => {
         lastNode = window.soundFX.createStudioDspChain(txAudioContext, lastNode);
       }
 
-      scriptProcessor = txAudioContext.createScriptProcessor(2048, 1, 1);
+      // Anti-alias filter before we downsample the voice to 16 kHz for sending
+      try {
+        const antiAlias = txAudioContext.createBiquadFilter();
+        antiAlias.type = 'lowpass';
+        antiAlias.frequency.value = 7000;
+        antiAlias.Q.value = 0.7;
+        lastNode.connect(antiAlias);
+        lastNode = antiAlias;
+      } catch (e) {}
+
+      // ~85 ms chunks: low delay, and few enough messages for Cloudflare's free plan
+      scriptProcessor = txAudioContext.createScriptProcessor(4096, 1, 1);
       scriptProcessor.onaudioprocess = (e) => {
         if (isMuted) return;
         const shouldTransmit = (talkMode === 'open' || isTransmitting || isTransmittingWhisper);
@@ -915,13 +1003,11 @@ document.addEventListener('DOMContentLoaded', () => {
           if (rms < gateLimit) return; // Drop silence
         }
 
-        const pcm16 = new Int16Array(inputData.length);
-        for (let i = 0; i < inputData.length; i++) {
-          const s = Math.max(-1, Math.min(1, inputData[i]));
-          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-        }
+        // Compress for sending: 16 kHz + 8-bit μ-law (~128 kbps instead of ~768 kbps)
+        const voice16k = resamplePCM(inputData, txAudioContext.sampleRate, VOICE_SEND_RATE);
+        const encoded = encodeMuLaw(voice16k);
 
-        // Buffer local spoken audio chunks for Instant Replay (capped at ~15 seconds)
+        // Buffer local spoken audio chunks for Instant Replay (capped at ~30 seconds)
         if (localTransmissionChunks.length < 350) {
           localTransmissionChunks.push(new Float32Array(inputData));
         }
@@ -929,8 +1015,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isTransmittingWhisper && currentWhisperTargetId) {
           socket.emit('voice-pcm', {
             targetSocketIds: [currentWhisperTargetId],
-            pcmData: pcm16.buffer,
-            sampleRate: txAudioContext.sampleRate,
+            pcmData: encoded.buffer,
+            sampleRate: VOICE_SEND_RATE,
+            codec: 'mulaw',
             isPriority: false,
             isWhisper: true,
             targetWhisperId: currentWhisperTargetId
@@ -939,8 +1026,9 @@ document.addEventListener('DOMContentLoaded', () => {
           const targetsPayload = selectedTargetIds.has('all') ? 'all' : Array.from(selectedTargetIds);
           socket.emit('voice-pcm', {
             targetSocketIds: targetsPayload,
-            pcmData: pcm16.buffer,
-            sampleRate: txAudioContext.sampleRate,
+            pcmData: encoded.buffer,
+            sampleRate: VOICE_SEND_RATE,
+            codec: 'mulaw',
             isPriority: isPriorityIntercomActive,
             isWhisper: false
           });
@@ -1042,10 +1130,45 @@ document.addEventListener('DOMContentLoaded', () => {
     return result;
   }
 
+  // --- G.711 μ-law voice codec (8 bits per sample) ---
+  const VOICE_SEND_RATE = 16000;
+  const MULAW_BIAS = 0x84;
+  const MULAW_CLIP = 32635;
+
+  function encodeMuLaw(float32) {
+    const out = new Uint8Array(float32.length);
+    for (let i = 0; i < float32.length; i++) {
+      let s = Math.max(-1, Math.min(1, float32[i]));
+      let sample = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      const sign = sample < 0 ? 0x80 : 0;
+      if (sign) sample = -sample;
+      if (sample > MULAW_CLIP) sample = MULAW_CLIP;
+      sample = (sample | 0) + MULAW_BIAS;
+      let exponent = 7;
+      for (let mask = 0x4000; (sample & mask) === 0 && exponent > 0; mask >>= 1) exponent--;
+      const mantissa = (sample >> (exponent + 3)) & 0x0F;
+      out[i] = ~(sign | (exponent << 4) | mantissa) & 0xFF;
+    }
+    return out;
+  }
+
+  function decodeMuLawToInt16(bytes) {
+    const out = new Int16Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+      const u = ~bytes[i] & 0xFF;
+      const sign = u & 0x80;
+      const exponent = (u >> 4) & 0x07;
+      const mantissa = u & 0x0F;
+      let sample = (((mantissa << 3) + MULAW_BIAS) << exponent) - MULAW_BIAS;
+      out[i] = sign ? -sample : sample;
+    }
+    return out;
+  }
+
   const nextPlayTimeMap = new Map();
   const talkingTimeouts = new Map();
 
-  socket.on('voice-pcm', ({ fromSocketId, senderName, pcmData, sampleRate, isPriority, isWhisper }) => {
+  socket.on('voice-pcm', ({ fromSocketId, senderName, pcmData, sampleRate, codec, isPriority, isWhisper }) => {
     if (isDeafened) return;
     if (!rxAudioContext) rxAudioContext = createSafeAudioContext();
     if (!rxAudioContext) return;
@@ -1081,7 +1204,7 @@ document.addEventListener('DOMContentLoaded', () => {
     talkingTimeouts.set(fromSocketId, setTimeout(() => updateUserCardTalking(fromSocketId, false), 350));
 
     try {
-      const int16 = new Int16Array(pcmData);
+      const int16 = codec === 'mulaw' ? decodeMuLawToInt16(new Uint8Array(pcmData)) : new Int16Array(pcmData);
       let float32 = new Float32Array(int16.length);
       for (let i = 0; i < int16.length; i++) {
         const s = int16[i];
@@ -1191,7 +1314,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // -------------------------------------------------------------
   socket.on('user-initialized', (selfData) => {
     if (window.soundFX) window.soundFX.playJoinChime();
+    const acceptedPin = currentUser && currentUser.adminPin;
     currentUser = selfData;
+    if (selfData.isAdmin && acceptedPin) {
+      currentUser.adminPin = acceptedPin; // needed to re-join after a reconnect
+      try { localStorage.setItem('officetalk_admin_pin', acceptedPin); } catch (e) {}
+      showToast(`Connected as ${selfData.name} 👑`);
+    }
     updateHeaderProfile(selfData);
 
 
@@ -1294,9 +1423,10 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
         const reader = new FileReader();
-        reader.onload = (evt) => {
-          const photoUrl = evt.target.result;
+        reader.onload = async (evt) => {
+          const photoUrl = await shrinkImageDataUrl(evt.target.result);
           customAdminAvatarPhoto = photoUrl;
+          try { localStorage.setItem('officetalk_admin_photo', photoUrl); } catch (err) {}
           if (currentUser) {
             currentUser.avatar = photoUrl;
             updateHeaderProfile(currentUser);
@@ -2487,25 +2617,31 @@ document.addEventListener('DOMContentLoaded', () => {
       if (translationStatusText) translationStatusText.textContent = `Translating notes accurately to ${targetName}...`;
 
       try {
-        const res = await fetch('/api/translate-batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            items: itemsToExport.map(it => ({
-              text: it.text,
-              language: it.language || 'en'
-            })),
-            targetLang: targetLang
-          })
-        });
-
-        const data = await res.json();
-        if (data && Array.isArray(data.items)) {
-          itemsToExport = itemsToExport.map((orig, idx) => ({
-            ...orig,
-            text: data.items[idx]?.translatedText || orig.text
-          }));
+        // Send in small batches (the free server can make ~40 translation lookups per request)
+        const BATCH_SIZE = 30;
+        const translated = [];
+        for (let start = 0; start < itemsToExport.length; start += BATCH_SIZE) {
+          const slice = itemsToExport.slice(start, start + BATCH_SIZE);
+          const res = await fetch('/api/translate-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              items: slice.map(it => ({
+                text: it.text,
+                language: it.language || 'en'
+              })),
+              targetLang: targetLang
+            })
+          });
+          const data = await res.json();
+          slice.forEach((orig, idx) => {
+            translated.push(data && Array.isArray(data.items) ? (data.items[idx]?.translatedText || orig.text) : orig.text);
+          });
         }
+        itemsToExport = itemsToExport.map((orig, idx) => ({
+          ...orig,
+          text: translated[idx] || orig.text
+        }));
       } catch (err) {
         console.warn('Batch translation warning:', err);
       } finally {
@@ -4074,6 +4210,11 @@ document.addEventListener('DOMContentLoaded', () => {
     inputFileAttachment.addEventListener('change', () => {
       const file = inputFileAttachment.files[0];
       if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        alert('File is too large. Please share files under 8 MB.');
+        inputFileAttachment.value = '';
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = (e) => {

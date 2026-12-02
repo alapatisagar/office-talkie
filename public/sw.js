@@ -1,11 +1,14 @@
-// OfficeTalk Service Worker v41 - High-Performance PWA Caching
-const CACHE_NAME = 'officetalk-v41';
+// OfficeTalk Service Worker v50 - installable app + offline shell
+const CACHE_NAME = 'officetalk-v50';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/style.css?v=41',
-  '/app.js?v=41',
-  '/audio-fx.js?v=41',
+  '/style.css?v=50',
+  '/mobile.css?v=50',
+  '/socket-shim.js?v=50',
+  '/app.js?v=50',
+  '/audio-fx.js?v=50',
+  '/mobile.js?v=50',
   '/manifest.json'
 ];
 
@@ -20,25 +23,20 @@ self.addEventListener('install', (evt) => {
 
 self.addEventListener('activate', (evt) => {
   evt.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) return caches.delete(key);
-        })
-      );
-    })
+    caches.keys().then((keys) => Promise.all(
+      keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : undefined))
+    ))
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (evt) => {
   const url = new URL(evt.request.url);
-  // Do not intercept or cache dynamic backend APIs or WebSocket handshakes
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) {
-    return;
-  }
+  // Never touch the live room, the API, or other websites
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/ws' || url.pathname === '/healthz') return;
 
-  // Navigation requests: Network first with Cache fallback
+  // Pages: network first so new versions show up immediately, cache as offline fallback
   if (evt.request.mode === 'navigate') {
     evt.respondWith(
       fetch(evt.request).catch(() => caches.match('/index.html'))
@@ -46,17 +44,17 @@ self.addEventListener('fetch', (evt) => {
     return;
   }
 
-  // Static Assets (CSS, JS, Images, Audio, Fonts): Cache first, fallback to network
+  // Static files (CSS, JS, images): cache first, then network
   if (evt.request.method === 'GET') {
     evt.respondWith(
-      caches.match(evt.request).then((cachedResponse) => {
-        if (cachedResponse) return cachedResponse;
-        return fetch(evt.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(evt.request, responseToCache));
+      caches.match(evt.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(evt.request).then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(evt.request, copy));
           }
-          return networkResponse;
+          return response;
         });
       })
     );

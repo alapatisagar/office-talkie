@@ -2,19 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#180205">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>OfficeTalk - Admin Conference & Direct Voice Line</title>
   <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
-        navigator.serviceWorker.register('/sw.js?v=41').catch(err => console.warn('SW reg failed:', err));
+        navigator.serviceWorker.register('/sw.js?v=50').catch(err => console.warn('SW reg failed:', err));
       });
     }
   </script>
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="mobile.css?v=50">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
@@ -103,9 +108,9 @@
 
       <!-- Walkie-Talkie Radio Chassis Theme Skin Selector -->
       <select id="selectRadioSkin" class="status-select skin-select" title="Switch Walkie-Talkie Chassis Skin">
-        <option value="skin-glass">💎 Glassmorphism</option>
-        <option value="skin-tactical">📻 Tactical Military</option>
-        <option value="skin-cyberpunk">⚡ Cyberpunk Neon</option>
+        <option value="glass">💎 Glassmorphism</option>
+        <option value="tactical">📻 Tactical Military</option>
+        <option value="cyberpunk">⚡ Cyberpunk Neon</option>
       </select>
 
       <button class="icon-btn" id="btnAudioSettings" title="Audio Settings">⚙️ Settings</button>
@@ -325,13 +330,14 @@
         <h2>👋 Join OfficeTalk</h2>
         <p>Enter your name to connect instantly</p>
       </div>
+      <form id="formSetup" action="javascript:void(0);">
         <div class="quick-login-pills" style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
           <button type="button" class="btn-xs" id="btnQuickLoginAdmin" style="background:linear-gradient(135deg, #d97706, #f59e0b); color:#fff; border:none; padding:7px 12px; border-radius:6px; font-weight:800; cursor:pointer; font-size:12px;" title="1-Click Admin Login">👑 Fast Join as Sagar Alapati (Admin)</button>
           <button type="button" class="btn-xs" id="btnQuickLoginGuest" style="background:#334155; color:#e2e8f0; border:1px solid #475569; padding:7px 12px; border-radius:6px; font-weight:600; cursor:pointer; font-size:12px;" title="1-Click Fast Guest Login">⚡ Quick Guest Login</button>
         </div>
         <div class="form-group">
           <label for="setupName">Or Enter Custom Name</label>
-          <input type="text" id="setupName" placeholder="Enter your name (e.g. Sagar Alapati)" required autofocus autocomplete="name">
+          <input type="text" id="setupName" placeholder="Enter your name (e.g. Ravi Kumar)" required autofocus autocomplete="name">
         </div>
 
         <!-- Cartoon Sticker Selection for Non-Admins -->
@@ -341,6 +347,12 @@
             <span style="font-size:11px; color:var(--accent-gold); font-weight:800;" id="chosenCharacterLabel">🧒 Shinchan</span>
           </label>
           <div class="cartoon-character-grid" id="cartoonCharacterGrid"></div>
+        </div>
+
+        <!-- Admin PIN (checked on the server) -->
+        <div class="form-group hidden" id="adminPinGroup">
+          <label for="setupAdminPin">🔐 Admin PIN</label>
+          <input type="password" id="setupAdminPin" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="12" placeholder="Enter admin PIN">
         </div>
 
         <!-- Custom Photo Upload for Admin -->
@@ -678,14 +690,10 @@
     </div>
   </div>
 
-  <!-- Reliable Socket.IO client loader (CDN with local fallback) -->
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script>
-    if (typeof io === 'undefined') {
-      document.write('<script src="/socket.io/socket.io.js"><\/script>');
-    }
-  </script>
-  <script src="audio-fx.js?v=42"></script>
-  <script src="app.js?v=42"></script>
+  <!-- Live connection to the Cloudflare room (Socket.IO-style API over WebSocket) -->
+  <script src="socket-shim.js?v=50"></script>
+  <script src="audio-fx.js?v=50"></script>
+  <script src="app.js?v=50"></script>
+  <script src="mobile.js?v=50"></script>
 </body>
 </html>
