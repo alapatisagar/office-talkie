@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#180205">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>OfficeTalk - Admin Conference & Direct Voice Line</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js?v=50').catch(err => console.warn('SW reg failed:', err));
+      });
+    }
+  </script>
+  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="mobile.css?v=50">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="dark-theme theme-yellowred">
+  <!-- Header -->
+  <header class="app-header">
+    <div class="logo-container">
+      <div class="logo-icon">🎙️</div>
+      <div class="logo-text">
+        <span class="app-title">OfficeTalk</span>
+        <span class="app-tagline">Admin Conference & Direct Line</span>
+      </div>
+    </div>
+
+    <div class="header-status">
+      <div class="current-channel-pill" id="headerChannelBadge">
+        <span class="status-dot connected"></span>
+        <span id="onlineCountBadge">0 Colleagues Online</span>
+      </div>
+      <span class="ping-badge" id="pingLatencyBadge">⚡ --ms</span>
+    </div>
+
+    <div class="header-actions">
+      <!-- Voice Channel Sub-Rooms -->
+      <select id="selectVoiceChannel" class="status-select" title="Voice Channel Sub-Room">
+        <option value="general">🌐 General Room</option>
+        <option value="tech">💻 Tech Team</option>
+        <option value="design">🎨 Design & Product</option>
+        <option value="breakout">☕ Coffee Break</option>
+        <option value="urgent">🚨 Urgent Call</option>
+        <option value="e2ee-vault">🔒 E2EE Burner Vault</option>
+      </select>
+
+      <!-- Chat Panel Toggle Button -->
+      <button class="icon-btn btn-chat-toggle" id="btnToggleChatSidebar" title="Toggle Team Chat Panel">
+        💬 Chat <span class="badge-unread hidden" id="chatUnreadBadge">0</span>
+      </button>
+
+      <!-- App Visual Theme Selector -->
+      <select id="selectAppTheme" class="status-select" title="Change App Theme">
+        <option value="yellowred" selected>🔥 Bright Yellow & Red</option>
+        <option value="slate">🌌 Dark Slate</option>
+        <option value="cyberpunk">🌆 Cyberpunk Neon</option>
+        <option value="matrix">🌲 Matrix Dark</option>
+        <option value="midnight">🌊 Midnight Blue</option>
+      </select>
+
+      <!-- Presence Status Selector -->
+      <select id="selectPresenceStatus" class="status-select" title="Change Presence Status">
+        <option value="Available 🟢">Available 🟢</option>
+        <option value="In a Meeting 🔴">In a Meeting 🔴</option>
+        <option value="Lunch Break 🥪">Lunch Break 🥪</option>
+        <option value="Do Not Disturb ⛔">Do Not Disturb ⛔</option>
+      </select>
+
+      <!-- Meeting Tools: Raise Hand, Screen Share, Record, Live Captions, Notes, Replay, Intercom -->
+      <button class="icon-btn btn-raise-hand" id="btnRaiseHand" title="Raise Hand to Speak">✋ Hand</button>
+      <button class="icon-btn btn-screen-share" id="btnShareScreen" title="Share Screen">🖥️ Screen</button>
+      <button class="icon-btn btn-record" id="btnRecordMeeting" title="Record Meeting Audio">⏺️ Record</button>
+      <button class="icon-btn btn-captions active" id="btnToggleCaptions" title="Live Voice Transcription & Closed Captions">💬 CC: ON</button>
+      <button class="icon-btn btn-notes" id="btnMeetingNotes" title="Meeting Notes & Multilingual Transcription">📝 Notes <span class="badge-unread hidden" id="notesCountBadge">0</span></button>
+      <div class="header-download-wrapper">
+        <button class="icon-btn btn-header-download" id="btnHeaderDownloadNotes" title="Download Meeting Notes & Multilingual Transcriptions">📥 Download Notes ▾</button>
+        <div class="header-download-menu hidden" id="headerDownloadMenu">
+          <div class="menu-header">
+            <span>📥 Download Meeting Notes</span>
+            <button type="button" class="btn-menu-close" id="btnCloseHeaderDownloadMenu" title="Close menu">✕</button>
+          </div>
+          <div class="menu-options">
+            <button type="button" class="menu-item-btn" id="btnMenuDlTxtEn" data-action="dl-txt-en">🇬🇧 English Notes (.txt)</button>
+            <button type="button" class="menu-item-btn" id="btnMenuDlTxtTe" data-action="dl-txt-te">🇮🇳 Telugu Notes (తెలుగు .txt)</button>
+            <button type="button" class="menu-item-btn" id="btnMenuDlTxtHi" data-action="dl-txt-hi">🇮🇳 Hindi Notes (हिंदी .txt)</button>
+            <button type="button" class="menu-item-btn" id="btnMenuDlDoc" data-action="dl-doc">📝 Word Document (.doc)</button>
+            <button type="button" class="menu-item-btn btn-menu-phone" id="btnMenuSharePhone" data-action="share-phone">📲 Save to Phone (Notes App)</button>
+            <div class="menu-divider"></div>
+            <button type="button" class="menu-item-btn menu-item-notes" id="btnMenuOpenNotes" data-action="open-notes">📝 View & Edit Notes Preview</button>
+          </div>
+        </div>
+      </div>
+      <button class="icon-btn btn-replay" id="btnInstantReplay" title="⏪ Instant Replay Last Transmission Audio">⏪ Replay</button>
+      <button class="icon-btn btn-studio-mic" id="btnToggleStudioMic" title="AI Voice Isolation & Noise Suppression">🎙️ Studio: OFF</button>
+      <button class="icon-btn btn-spatial-audio" id="btnToggleSpatialAudio" title="3D Spatial Round-Table Audio">🎧 3D: OFF</button>
+      <button class="icon-btn btn-wake-word" id="btnToggleWakeWord" title="Hands-Free Voice Wake-Word ('Hey Talkie')">🗣️ Voice: OFF</button>
+      <button class="icon-btn btn-annotate" id="btnToggleAnnotate" title="Real-Time Collaborative Screen & Stage Annotation">🎨 Draw</button>
+      <button class="icon-btn btn-intercom hidden" id="btnPriorityIntercom" title="🚨 Broadcast All-Hands Emergency Intercom">🚨 Intercom</button>
+
+      <!-- Walkie-Talkie Radio Chassis Theme Skin Selector -->
+      <select id="selectRadioSkin" class="status-select skin-select" title="Switch Walkie-Talkie Chassis Skin">
+        <option value="glass">💎 Glassmorphism</option>
+        <option value="tactical">📻 Tactical Military</option>
+        <option value="cyberpunk">⚡ Cyberpunk Neon</option>
+      </select>
+
+      <button class="icon-btn" id="btnAudioSettings" title="Audio Settings">⚙️ Settings</button>
+      <button class="icon-btn" id="btnToggleSoundFX" title="Toggle Sound">🔊 Sound: ON</button>
+      <div class="user-profile-badge" id="userProfileBadge">
+        <span class="user-avatar" id="headerUserAvatar">👤</span>
+        <span class="user-name" id="headerUserName">Connecting...</span>
+        <span class="admin-crown-tag hidden" id="headerAdminTag">👑 Admin</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Emergency Priority Intercom Broadcast Alert Banner -->
+  <div class="priority-intercom-banner hidden" id="priorityIntercomBanner">
+    <div class="intercom-banner-inner">
+      <span class="intercom-siren">🚨</span>
+      <span id="priorityIntercomText">PRIORITY ALL-HANDS BROADCAST FROM ADMIN • ALL CHANNELS ACTIVE</span>
+    </div>
+  </div>
+
+  <!-- App Main Body -->
+  <div class="app-body">
+    <!-- Main Center Stage -->
+    <main class="voice-stage">
+      <!-- Admin Special Controls Bar (Visible to Sagar Alapati) -->
+      <div class="admin-control-panel hidden" id="adminControlPanel">
+        <div class="admin-panel-header">
+          <span class="admin-panel-title">👑 Admin Control Panel</span>
+        </div>
+        <div class="admin-panel-actions">
+          <button class="btn-admin-action" id="btnAdminBroadcast">📢 Broadcast to All</button>
+          <button class="btn-admin-action btn-admin-intercom" id="btnAdminIntercomTrigger">🚨 Priority Intercom</button>
+          <button class="btn-admin-action" id="btnAdminSiren">🚨 Siren Alarm</button>
+          <button class="btn-admin-action" id="btnAdminRecordSession">⏺️ Record Session</button>
+          <button class="btn-admin-action btn-admin-danger" id="btnAdminMuteAll">🔇 Mute All Mics</button>
+          <button class="btn-admin-action" id="btnAdminUnmuteAll">🔊 Unmute All Mics</button>
+          <button class="btn-admin-action" id="btnAdminRecallAll">🔔 Recall All to General</button>
+          <button class="btn-admin-action" id="btnAdminLockRoom">🔒 Lock Room</button>
+          <button class="btn-admin-action" id="btnAdminUploadSticker">🎨 Upload Sticker Asset</button>
+          <button class="btn-admin-action" id="btnAdminUploadAvatar">📷 Upload Admin Photo</button>
+        </div>
+      </div>
+
+      <!-- Multi-Target Recipient Selection Bar -->
+      <div class="target-select-bar">
+        <div class="target-left">
+          <span class="target-label">🎯 Talking To:</span>
+          <button class="btn-target-all active" id="btnTargetEveryone">🌐 Everyone (Broadcast)</button>
+          <span class="target-summary-badge" id="targetSummaryBadge">All Online Colleagues</span>
+        </div>
+        <span class="target-hint">Click cards below to select who you talk with!</span>
+      </div>
+
+      <!-- Live Participant Grid -->
+      <div class="participant-grid" id="participantGrid">
+        <div class="empty-room-placeholder" id="emptyRoomPlaceholder">
+          <div class="placeholder-icon">🎙️</div>
+          <h3>Waiting for Colleagues</h3>
+          <p>Share this link with your team to start talking with multiple people or everyone.</p>
+        </div>
+      </div>
+
+      <!-- Control Dock -->
+      <div class="control-dock" id="controlDock">
+        <div class="vu-meter-container">
+          <span class="vu-label">Mic Volume</span>
+          <div class="vu-bar-wrapper">
+            <div class="vu-bar-fill" id="vuBarFill"></div>
+          </div>
+        </div>
+
+        <div class="controls-main">
+          <div class="mode-toggle-group">
+            <button class="mode-btn active" id="btnModePTT" data-mode="ptt">
+              📻 Walkie-Talkie (PTT)
+            </button>
+            <button class="mode-btn" id="btnModeOpen" data-mode="open">
+              📞 Open Call
+            </button>
+          </div>
+
+          <div class="ptt-button-wrapper">
+            <button class="btn-ptt" id="btnPTT">
+              <span class="ptt-icon">🎙️</span>
+              <span class="ptt-text" id="pttText">HOLD TO TALK</span>
+              <span class="ptt-target-info" id="pttTargetInfo">to Everyone</span>
+            </button>
+          </div>
+
+          <div class="action-buttons-group">
+            <button class="btn-action" id="btnToggleMute">
+              <span class="btn-icon" id="muteIcon">🎙️</span>
+              <span class="btn-label" id="muteLabel">Mute</span>
+            </button>
+            <button class="btn-action" id="btnToggleDeafen">
+              <span class="btn-icon" id="deafenIcon">🎧</span>
+              <span class="btn-label" id="deafenLabel">Deafen</span>
+            </button>
+            <button class="btn-action" id="btnDockRaiseHand" title="Raise Hand to Speak">
+              <span class="btn-icon" id="dockHandIcon">✋</span>
+              <span class="btn-label" id="dockHandLabel">Hand</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Screen Share Overlay / Floating Display -->
+      <div class="screen-share-overlay hidden" id="screenShareOverlay">
+        <div class="screen-share-box">
+          <div class="screen-share-header">
+            <span class="screen-share-title" id="screenShareTitle">🖥️ Live Screen Share</span>
+            <div class="screen-share-controls">
+              <button type="button" class="btn-screen-control" id="btnFullscreenScreenShare" title="Full Screen">⛶</button>
+              <button type="button" class="btn-screen-control" id="btnCloseScreenShare" title="Close Viewer">✖</button>
+            </div>
+          </div>
+          <div class="screen-share-video-wrapper">
+            <video id="screenShareVideo" autoplay playsinline></video>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Closed Captions Floating Overlay -->
+      <div class="live-caption-overlay hidden" id="liveCaptionOverlay">
+        <div class="caption-card" id="captionCard">
+          <div class="caption-header">
+            <span class="caption-avatar" id="captionAvatar">🎙️</span>
+            <span class="caption-speaker" id="captionSpeaker">Speaker</span>
+            <span class="caption-lang-badge" id="captionLangBadge">EN</span>
+          </div>
+          <p class="caption-text" id="captionText">Listening...</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Side Panel: Chat -->
+    <aside class="sidebar-chat" id="sidebarChat">
+      <div class="chat-header">
+        <div class="chat-tab-buttons">
+          <button type="button" class="chat-tab-btn active" id="chatTabEveryone">🌐 Everyone</button>
+          <button type="button" class="chat-tab-btn" id="chatTabDM">🔒 Private DM</button>
+        </div>
+        <div class="chat-header-actions" style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn-export-chat" id="btnExportChat" title="Export Chat Log">📥 Export</button>
+          <button type="button" class="btn-close-sidebar" id="btnCloseSidebar" title="Hide Chat Panel">✖</button>
+        </div>
+      </div>
+
+      <!-- Chat Message Search Bar -->
+      <div class="chat-search-bar">
+        <input type="text" id="chatSearchInput" placeholder="🔍 Search chat history..." autocomplete="off">
+      </div>
+
+      <!-- Pinned Announcement Banner -->
+      <div class="pinned-chat-banner hidden" id="pinnedChatBanner">
+        <span class="pinned-icon">📌</span>
+        <div class="pinned-text-wrapper">
+          <span class="pinned-label">PINNED ANNOUNCEMENT</span>
+          <span class="pinned-text" id="pinnedBannerText">No pinned announcements yet.</span>
+        </div>
+        <button class="btn-unpin-banner hidden" id="btnUnpinBanner" title="Unpin Announcement">✖</button>
+      </div>
+
+      <!-- Live Typing Indicator Banner -->
+      <div class="typing-indicator-banner hidden" id="typingIndicatorBanner">
+        <span class="typing-dots"><span>.</span><span>.</span><span>.</span></span>
+        <span class="typing-text" id="typingText">Someone is typing...</span>
+      </div>
+
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-notice" id="chatNotice">Send quick text messages, voice memos, files & Telugu meme stickers!</div>
+      </div>
+
+      <!-- Emoji & Giphy GIF Picker Popup -->
+      <div class="emoji-picker-panel hidden" id="emojiPickerPanel">
+        <div class="picker-top-nav">
+          <div class="picker-tabs">
+            <button type="button" class="picker-tab active" id="tabGifs">🎞️ GIFs (Telugu & English)</button>
+            <button type="button" class="picker-tab" id="tabEmojis">😀 Emojis</button>
+          </div>
+          <button type="button" class="picker-close-btn" id="btnClosePicker" title="Close (ESC)">✖</button>
+        </div>
+
+        <div class="picker-search-container" id="pickerSearchContainer">
+          <input type="text" id="gifSearchInput" placeholder="🔍 Search Telugu & English GIFs (e.g. Brahmi, Pushpa, Funny, Dance)..." autocomplete="off">
+          <button type="button" class="btn-clear-search hidden" id="btnClearGifSearch">✖</button>
+        </div>
+
+        <!-- Content for GIFs Tab (Primary) -->
+        <div class="picker-content" id="pickerContentGifs">
+          <div class="sticker-categories-bar" id="gifCategoryTabs"></div>
+          <div class="gif-grid" id="gifGrid"></div>
+        </div>
+
+        <!-- Content for Emoji Tab -->
+        <div class="picker-content hidden" id="pickerContentEmojis">
+          <div class="emoji-grid" id="emojiGrid"></div>
+        </div>
+      </div>
+
+      <form class="chat-input-form" id="chatForm">
+        <button type="button" class="btn-chat-tool" id="btnGifPicker" title="Telugu & English GIFs (🎞️)">🎞️</button>
+        <button type="button" class="btn-chat-tool" id="btnEmojiPicker" title="Emojis (😀)">😊</button>
+        <button type="button" class="btn-chat-tool" id="btnAttachFile" title="Share Photo/File">📎</button>
+        <input type="file" id="inputFileAttachment" style="display: none;" accept="image/*,.pdf,.doc,.txt">
+        <button type="button" class="btn-chat-tool btn-voice-memo" id="btnRecordVoiceMemo" title="Hold to Record Voice Memo (5s)">🎙️</button>
+        <input type="text" id="chatInput" placeholder="Type a message or send GIFs..." autocomplete="off">
+        <button type="submit" id="btnSendChat">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- Setup Modal: Name Only -->
+  <div class="modal-backdrop" id="modalSetup">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>👋 Join OfficeTalk</h2>
+        <p>Enter your name to connect instantly</p>
+      </div>
+      <form id="formSetup" action="javascript:void(0);">
+        <div class="quick-login-pills" style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+          <button type="button" class="btn-xs" id="btnQuickLoginAdmin" style="background:linear-gradient(135deg, #d97706, #f59e0b); color:#fff; border:none; padding:7px 12px; border-radius:6px; font-weight:800; cursor:pointer; font-size:12px;" title="1-Click Admin Login">👑 Fast Join as Sagar Alapati (Admin)</button>
+          <button type="button" class="btn-xs" id="btnQuickLoginGuest" style="background:#334155; color:#e2e8f0; border:1px solid #475569; padding:7px 12px; border-radius:6px; font-weight:600; cursor:pointer; font-size:12px;" title="1-Click Fast Guest Login">⚡ Quick Guest Login</button>
+        </div>
+        <div class="form-group">
+          <label for="setupName">Or Enter Custom Name</label>
+          <input type="text" id="setupName" placeholder="Enter your name (e.g. Ravi Kumar)" required autofocus autocomplete="name">
+        </div>
+
+        <!-- Cartoon Sticker Selection for Non-Admins -->
+        <div class="form-group" id="nonAdminStickerGroup">
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>🎨 Choose Your Cartoon Character Sticker</span>
+            <span style="font-size:11px; color:var(--accent-gold); font-weight:800;" id="chosenCharacterLabel">🧒 Shinchan</span>
+          </label>
+          <div class="cartoon-character-grid" id="cartoonCharacterGrid"></div>
+        </div>
+
+        <!-- Admin PIN (checked on the server) -->
+        <div class="form-group hidden" id="adminPinGroup">
+          <label for="setupAdminPin">🔐 Admin PIN</label>
+          <input type="password" id="setupAdminPin" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="12" placeholder="Enter admin PIN">
+        </div>
+
+        <!-- Custom Photo Upload for Admin -->
+        <div class="form-group hidden" id="adminPhotoUploadGroup">
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>👑 Admin Custom Avatar Photo (Optional)</span>
+            <span style="font-size:11px; color:var(--accent-gold); font-weight:700;">Default: 👑 Crown</span>
+          </label>
+          <div class="admin-photo-uploader">
+            <input type="file" id="inputAdminAvatarPhoto" accept="image/*" style="font-size:12px;">
+            <div id="adminPhotoPreview" class="admin-photo-preview hidden"></div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary-block" id="btnSubmitSetup">Connect & Talk 🚀</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Audio Settings Modal -->
+  <div class="modal-backdrop hidden" id="modalAudioSettings">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ Audio Settings</h2>
+      </div>
+      <div class="form-group">
+        <label for="selectMicInput">Microphone Device</label>
+        <select id="selectMicInput">
+          <option value="">Default Microphone</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="selectSoundTheme">Walkie-Talkie Sound Theme</label>
+        <select id="selectSoundTheme">
+          <option value="vintage">📻 Vintage Walkie-Talkie (Default)</option>
+          <option value="scifi">🛸 Sci-Fi Futuristic</option>
+          <option value="modern">🔔 Modern Clean Chimes</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="selectVoiceFilter">Voice Filter & Audio Effect</label>
+        <select id="selectVoiceFilter">
+          <option value="normal">🎙️ Normal Voice (Default)</option>
+          <option value="robot">🤖 Robot Effect</option>
+          <option value="megaphone">📢 Megaphone / Walkie Filter</option>
+          <option value="scifi">🛸 Sci-Fi Pitch Shift</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Microphone AI Audio Enhancements</label>
+        <div class="checkbox-group" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleNoiseSuppression" checked> 🔇 AI Noise Suppression</label>
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleEchoCancellation" checked> 🎙️ Acoustic Echo Cancellation</label>
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleAutoGain" checked> 🎚️ Auto Gain Control</label>
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleNoiseGate" checked> 🚪 Smart Noise Gate (Cuts background office clicks & hum)</label>
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleHighPassFilter" checked> 🌪️ 85Hz Low-Rumble Cut Filter</label>
+          <label style="font-weight:600; font-size:12px; cursor:pointer;"><input type="checkbox" id="toggleDataSaver"> 📶 Low-Bandwidth Mode (Data Saver for 2G/3G mobile networks)</label>
+        </div>
+      </div>
+      <div class="form-group">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label for="inputVadThreshold">Hands-Free Mic Sensitivity</label>
+          <span id="vadThresholdValue" style="font-size:12px; font-weight:700; color:var(--accent, #f59e0b);">6%</span>
+        </div>
+        <input type="range" id="inputVadThreshold" min="2" max="25" value="6" style="width:100%; cursor:pointer;">
+        <span style="font-size:11px; opacity:0.7;">Adjust activation threshold for Open Call mode so breathing doesn't trigger mic.</span>
+      </div>
+      <div class="form-group">
+        <label>Push-to-Talk Hotkey</label>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button type="button" class="btn-action" id="btnConfigPttKey" style="flex:1;">
+            Key: <strong id="pttKeyDisplay">Space</strong> (Click to change)
+          </button>
+          <button type="button" class="icon-btn" id="btnResetPttKey" title="Reset to default Spacebar">↺ Reset</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Mic Level Test</label>
+        <div class="vu-bar-wrapper">
+          <div class="vu-bar-fill" id="settingsVuFill"></div>
+        </div>
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-primary" id="btnCloseAudioSettings">Done & Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Meeting Notes & Multilingual Voice Transcription Modal -->
+  <div class="modal-backdrop hidden" id="modalMeetingNotes">
+    <div class="modal-card modal-notes-card">
+      <div class="modal-header modal-header-with-close">
+        <div class="modal-header-titles">
+          <h2>📝 Meeting Notes & Voice Transcription</h2>
+          <p>Live AI speech-to-text transcript with instant accurate translation to English, Telugu, or Hindi note format.</p>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" class="btn-xs btn-quick-dl" id="btnQuickDlTxt" title="Quick Download Plain Text Note (.txt)">📥 Download .txt</button>
+          <button type="button" class="btn-xs btn-quick-dl" id="btnQuickDlDoc" title="Quick Download Word Document (.doc)">📝 Word .doc</button>
+          <button type="button" class="btn-xs btn-quick-dl btn-quick-phone" id="btnQuickDlPhone" title="Save / Share directly to Phone Notes">📲 Phone</button>
+          <button type="button" class="btn-modal-close-prominent" id="btnCloseMeetingNotesHeader" title="Close Notes (Esc)" aria-label="Close">✕ Close</button>
+        </div>
+      </div>
+      <div class="notes-modal-body">
+
+      <!-- Controls Bar -->
+      <div class="notes-controls-bar">
+        <div class="notes-control-item">
+          <label for="selectMySpokenLanguage">🗣️ My Speaking Language</label>
+          <select id="selectMySpokenLanguage">
+            <option value="en-IN" selected>🇬🇧 English (India / Global)</option>
+            <option value="te-IN">🇮🇳 Telugu (తెలుగు)</option>
+            <option value="hi-IN">🇮🇳 Hindi (हिंदी)</option>
+          </select>
+        </div>
+
+        <div class="notes-control-item">
+          <label for="selectNotesLanguage">🌐 Download Language</label>
+          <select id="selectNotesLanguage">
+            <option value="original" selected>🌐 Original (As Spoken)</option>
+            <option value="en">🇬🇧 English (English Note)</option>
+            <option value="te">🇮🇳 Telugu (తెలుగు నోట్స్)</option>
+            <option value="hi">🇮🇳 Hindi (हिंदी नोट्स)</option>
+          </select>
+        </div>
+
+        <div class="notes-control-item">
+          <label for="selectNotesFormat">📋 Note Format</label>
+          <select id="selectNotesFormat">
+            <option value="structured" selected>📋 Structured Minutes (Notes)</option>
+            <option value="doc">📝 Executive Word Doc (.doc)</option>
+            <option value="raw">📄 Chronological Transcript</option>
+          </select>
+        </div>
+
+        <div class="notes-control-item">
+          <label for="chkEnableLiveDubbing">🌐 Universal Live Interpreter</label>
+          <label class="notes-toggle-box" title="Real-time speech-to-speech dubbing across English, Telugu, and Hindi">
+            <input type="checkbox" id="chkEnableLiveDubbing">
+            <span>🗣️ Live Dubbing</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Quick Note & Chat Discussion Options -->
+      <div class="notes-options-bar">
+        <label class="notes-checkbox-label">
+          <input type="checkbox" id="chkIncludeChatMessages" checked>
+          <span>💬 Include chat messages & room discussions in meeting notes</span>
+        </label>
+        <div class="quick-note-input-row">
+          <input type="text" id="inputManualNote" placeholder="✍️ Type an agenda point, action item, or note...">
+          <button type="button" class="btn-action" id="btnAddManualNote">➕ Add</button>
+        </div>
+      </div>
+
+      <!-- Transcript Items List -->
+      <div class="transcript-items-wrapper" id="transcriptItemsWrapper">
+        <div class="transcript-empty-placeholder" id="transcriptEmptyPlaceholder">
+          <span style="font-size:32px;">🎙️</span>
+          <p>No spoken transcript recorded yet.</p>
+          <small>Speak using Walkie-Talkie or Open Call to generate live transcription, or add notes/chat above.</small>
+        </div>
+        <div class="transcript-list" id="transcriptList"></div>
+      </div>
+
+      <!-- AI Executive Insights & Interactive Action Checklist -->
+      <div class="ai-insights-panel" id="aiInsightsPanel">
+        <div class="ai-insights-header">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:700; font-size:12px;">🤖 AI Executive Minutes & Action Items</span>
+            <span class="badge-vibe" id="aiVibeBadge">🎯 Productive (88%)</span>
+          </div>
+          <button type="button" class="btn-xs" id="btnGenerateAiSummary">✨ Generate AI Insights</button>
+        </div>
+        
+        <div class="ai-insights-grid">
+          <!-- Decisions Block -->
+          <div class="ai-block">
+            <span class="ai-block-title">⭐ Key Decisions Made</span>
+            <ul class="ai-decisions-list" id="aiDecisionsList">
+              <li>Session initialized & communication targets aligned.</li>
+            </ul>
+          </div>
+          
+          <!-- Interactive Action Checklist -->
+          <div class="ai-block">
+            <span class="ai-block-title">✅ Action Items Checklist</span>
+            <div class="ai-action-items-list" id="aiActionItemsList">
+              <label class="action-item-row"><input type="checkbox"> <span>Review minutes and confirm milestone targets</span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 🎙️ 60-Second Daily Standup AI Podcast Briefing -->
+      <div class="ai-podcast-widget" id="aiPodcastWidget">
+        <div class="podcast-widget-header">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:800; font-size:12px; color:#fbbf24;">🎙️ 60-Second Daily Standup AI Audio Podcast</span>
+            <span class="podcast-badge-live" id="podcastStatusBadge">AI AUDIO READY</span>
+          </div>
+          <button type="button" class="btn-xs" id="btnRegeneratePodcast" title="Regenerate Executive Audio Script">🔄 Refresh Script</button>
+        </div>
+        <div class="podcast-player-row">
+          <button type="button" class="btn-play-podcast" id="btnPlayPodcastBriefing">▶️ Play 60s Briefing</button>
+          <div class="podcast-waveform-bars" id="podcastWaveformBars">
+            <span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span><span class="p-wave"></span>
+          </div>
+          <span class="podcast-status-text" id="podcastStatusText">Executive summary narrated in chosen language</span>
+        </div>
+        <div class="podcast-script-preview" id="podcastScriptPreview">
+          <small id="podcastScriptText">Press "Play 60s Briefing" to listen to executive speech summary.</small>
+        </div>
+      </div>
+
+      <!-- 🚀 1-Click Ticket & Workflow Automation Bar -->
+      <div class="notes-dispatch-bar">
+        <span class="dispatch-title">🚀 1-Click Workflow Dispatch:</span>
+        <button type="button" class="btn-xs btn-dispatch-gh" id="btnDispatchGitHub" title="Create GitHub Issue with Checklist">🐙 GitHub Issue</button>
+        <button type="button" class="btn-xs btn-dispatch-jira" id="btnDispatchJira" title="Copy Jira / Trello Formatted Ticket">📋 Jira / Trello</button>
+        <button type="button" class="btn-xs btn-dispatch-wa" id="btnDispatchWhatsApp" title="Share via WhatsApp Web / App">💬 WhatsApp</button>
+        <button type="button" class="btn-xs btn-dispatch-email" id="btnDispatchEmail" title="Send via Email Client">📧 Email</button>
+      </div>
+
+      <!-- Live Formatted Note Preview Box -->
+      <div class="notes-preview-container">
+        <div class="notes-preview-header">
+          <span>📄 Formatted Note Preview (Auto-updated in chosen language)</span>
+          <button type="button" class="btn-text-action" id="btnRefreshNotePreview">🔄 Refresh Preview</button>
+        </div>
+        <textarea id="notesPreviewText" class="notes-preview-textarea" placeholder="Your meeting notes preview in English, Telugu (తెలుగు), or Hindi (हिंदी) will show here..." rows="5"></textarea>
+      </div>
+
+      <div class="translation-status-banner hidden" id="translationStatusBanner">
+        <span class="translation-spinner">⏳</span>
+        <span id="translationStatusText">Translating transcript accurately to chosen language...</span>
+      </div>
+
+      </div>
+      <!-- Modal Action Buttons -->
+      <div class="modal-buttons notes-modal-actions">
+        <div class="notes-modal-left-actions">
+          <button type="button" class="btn-action" id="btnClearTranscript" title="Clear All Transcript Entries">🗑️ Clear</button>
+          <button type="button" class="btn-action" id="btnCopyNotes" title="Copy Notes to Clipboard">📋 Copy Notes</button>
+          <button type="button" class="btn-action btn-print-pdf" id="btnPrintMeetingReport" title="Print or Save as PDF with Executive Branding">🖨️ Export PDF / Print</button>
+        </div>
+        <div class="notes-modal-right-actions">
+          <button type="button" class="btn-action btn-share-phone" id="btnSharePhoneNotes" title="Save directly to phone Notes / Files">📲 Save / Share to Phone</button>
+          <button type="button" class="btn-primary" id="btnDownloadNotes" title="Download note file to your device (.txt)">📥 Download Note (.txt)</button>
+          <button type="button" class="btn-action" id="btnDownloadDocNotes" title="Download Word / Document note format (.doc)">📝 Word (.doc)</button>
+          <button type="button" class="btn-action btn-close-modal btn-modal-close-prominent" id="btnCloseMeetingNotes">✕ Close Notes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Sticker Upload Modal -->
+  <div class="modal-backdrop hidden" id="modalAdminStickerUpload">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🎨 Upload Real Sticker Asset</h2>
+        <p>Upload a WebP, PNG, or GIF image asset for Telugu Movie Sticker Packs</p>
+      </div>
+      <form id="formAdminStickerUpload" action="javascript:void(0);">
+        <div class="form-group">
+          <label for="selectStickerPack">Sticker Pack</label>
+          <select id="selectStickerPack" required>
+            <option value="brahmanandam-classics">😂 Brahmanandam Classics</option>
+            <option value="ali-comedy">🤣 Ali Comedy</option>
+            <option value="vennela-kishore">😏 Vennela Kishore</option>
+            <option value="ms-narayana">🍺 MS Narayana</option>
+            <option value="sunil">😄 Sunil</option>
+            <option value="raghu-babu">😆 Raghu Babu</option>
+            <option value="posani-krishna-murali">😤 Posani Krishna Murali</option>
+            <option value="30-years-prithvi">😎 30 Years Prithvi</option>
+            <option value="pawan-kalyan">🔥 Pawan Kalyan</option>
+            <option value="allu-arjun">😎 Allu Arjun</option>
+            <option value="mahesh-babu">✨ Mahesh Babu</option>
+            <option value="jr-ntr">🔥 Jr NTR</option>
+            <option value="ram-charan">💥 Ram Charan</option>
+            <option value="prabhas">👑 Prabhas</option>
+            <option value="chiranjeevi">⭐ Chiranjeevi</option>
+            <option value="nani">😊 Nani</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="selectStickerCategory">Category</label>
+          <select id="selectStickerCategory" required>
+            <option value="comedy">😂 Comedy</option>
+            <option value="mass">😎 Mass</option>
+            <option value="reaction">🤦 Reactions</option>
+            <option value="emotional">😭 Emotional</option>
+            <option value="love">❤️ Love</option>
+            <option value="celebration">🎉 Celebration</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="inputStickerFile">Sticker Image (.webp, .png, .gif, max 2MB)</label>
+          <input type="file" id="inputStickerFile" accept="image/webp,image/png,image/gif" required>
+        </div>
+        <div class="form-group">
+          <label for="inputStickerName">English Title / Name</label>
+          <input type="text" id="inputStickerName" placeholder="e.g. Ayyo Reaction" required>
+        </div>
+        <div class="form-group">
+          <label for="inputStickerNameTe">Telugu Title / Dialogue (Optional)</label>
+          <input type="text" id="inputStickerNameTe" placeholder="e.g. అయ్యో!">
+        </div>
+        <div class="form-group">
+          <label for="inputStickerKeywords">Keywords (comma separated)</label>
+          <input type="text" id="inputStickerKeywords" placeholder="e.g. ayyo, comedy, brahmanandam, reaction">
+        </div>
+        <div class="modal-buttons">
+          <button type="button" class="btn-action" id="btnCloseStickerUpload">Cancel</button>
+          <button type="submit" class="btn-primary">Upload Sticker</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Hidden container for Executive Printable / PDF Meeting Report -->
+  <div id="printableMeetingReport" class="printable-report" style="display:none;"></div>
+
+  <!-- 🎨 Collaborative Screen & Stage Annotation Overlay -->
+  <div class="canvas-annotation-overlay hidden" id="canvasAnnotationOverlay">
+    <canvas id="annotationCanvas"></canvas>
+    <div class="annotation-toolbar" id="annotationToolbar">
+      <button type="button" class="tool-btn active" id="toolLaser" title="Laser Pointer (Fading glow)">🔴 Laser</button>
+      <button type="button" class="tool-btn" id="toolPen" title="Draw Pen">✏️ Pen</button>
+      <button type="button" class="tool-btn" id="toolHighlight" title="Highlighter">🖍️ Highlight</button>
+      <button type="button" class="tool-btn" id="toolClearCanvas" title="Clear All Drawings">🗑️ Clear</button>
+      <input type="color" id="annotationColor" value="#ef4444" title="Change Color">
+      <button type="button" class="tool-btn btn-close-annotate" id="btnCloseAnnotate" title="Close Annotation Overlay">✕ Close</button>
+    </div>
+  </div>
+
+  <!-- Live connection to the Cloudflare room (Socket.IO-style API over WebSocket) -->
+  <script src="socket-shim.js?v=50"></script>
+  <script src="audio-fx.js?v=50"></script>
+  <script src="app.js?v=50"></script>
+  <script src="mobile.js?v=50"></script>
+</body>
+</html>

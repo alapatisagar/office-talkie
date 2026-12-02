@@ -1,0 +1,29 @@
+{
+  // Cloudflare Workers config for OfficeTalk (works on the free plan, no card needed)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "office-talkie",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+
+  // Website files. Only /ws, /api/* and /healthz run code; everything else is served
+  // straight from Cloudflare's edge for free.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/ws", "/api/*", "/healthz", "/ping-health"]
+  },
+
+  // The live voice/chat room
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] }
+  ],
+
+  // Admin PIN for names containing "Sagar" or "Admin".
+  // Keep your GitHub repo PRIVATE so nobody can read this.
+  "vars": { "ADMIN_PIN": "1210" },
+
+  "observability": { "enabled": true }
+}
